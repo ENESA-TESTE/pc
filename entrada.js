@@ -32,6 +32,10 @@ const Entrada = (() => {
       if (b) { b.disabled = false; b.textContent = ok; }
       if (x) erro.textContent = x;
     };
+    // o Chrome põe sozinho a senha de outra página deste endereço. Campo travado ele não preenche: destrava no primeiro toque ou tecla
+    const campos = f.querySelectorAll("input:not([type=checkbox])");
+    campos.forEach(i => { i.readOnly = true; });
+    f.onpointerdown = f.onkeydown = () => campos.forEach(i => { i.readOnly = false; });
     const c = f.querySelector("input:not([type=checkbox])");
     if (c) (c.value && f.querySelector("[data-senha]") || c).focus();
     return t;

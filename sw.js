@@ -1,6 +1,6 @@
 "use strict";
 /* Guarda o app inteiro no iPhone, para abrir sem internet. Cada versão tem a sua gaveta: ou entram todos os arquivos novos, ou nenhum. */
-const GAVETA = "mdpc-7.0-681cf31ff2", ARQUIVOS = ["./", "casca.js", "contas.js", "motor.js", "arte.js", "modelo.js", "telas.js", "conta.js", "app.js", "estilo.css", "fontes.css", "gravura.svg", "casca.css", "app.webmanifest", "conta-web.js", "entrada.js", "pc.css", "icone-180.png", "icone-192.png"];
+const GAVETA = "mdpc-7.0-6b3c52c33f", ARQUIVOS = ["./", "casca.js", "contas.js", "motor.js", "arte.js", "modelo.js", "telas.js", "conta.js", "app.js", "estilo.css", "fontes.css", "gravura.svg", "casca.css", "app.webmanifest", "conta-web.js", "entrada.js", "pc.css", "icone-180.png", "icone-192.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(GAVETA).then(c => c.addAll(ARQUIVOS.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(x => x.startsWith("mdpc-") && x !== GAVETA).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {

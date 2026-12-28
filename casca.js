@@ -249,7 +249,7 @@
       if (!tinha) { tinha = true; return; } // a primeira instalação não é versão nova
       if (foi) return;
       foi = true;
-      const troca = () => { if (el("#fundo.on") || el("#tranca") || (typeof casca !== "undefined" && casca.state.folha)) return setTimeout(troca, 4000); guardaReserva(); setTimeout(() => location.reload(), 150); };
+      const troca = () => { if (el("#fundo.on") || el("#tranca, #entrada") || (typeof casca !== "undefined" && casca.state.folha)) return setTimeout(troca, 4000); guardaReserva(); setTimeout(() => location.reload(), 150); };
       troca();
     });
     navigator.serviceWorker.register("sw.js").then(r => { registro = r; }, () => {});
