@@ -189,3 +189,6 @@ details summary { min-height: 46px; display: flex; align-items: center; color: v
 .ver { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; } .ver input { width: 20px; height: 20px; margin: 0; accent-color: var(--tom); }
 .escolha { display: block; width: 100%; text-align: left; padding: 14px 16px; border: 1.5px solid var(--borda); border-radius: 12px; } .escolha b { display: block; font-size: 17px; font-weight: 600; } .escolha:active { background: var(--campo); }
 .ender { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; border-radius: 12px; background: var(--campo); font-weight: 600; font-size: 17px; overflow-wrap: anywhere; text-align: left; }
+
+/* aviso com dois botões: o texto em cima, inteiro, e os botões embaixo */
+#aviso.dois { flex-wrap: wrap; justify-content: space-between; padding: 12px 6px 0 18px; } #aviso.dois span { flex: 1 0 100%; padding: 0 12px 0 0; } #aviso.dois button { margin-left: -12px; } #aviso.dois button:last-child { margin-left: 0; }

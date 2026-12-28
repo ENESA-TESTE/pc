@@ -127,7 +127,7 @@ async function pedeConta(texto, f, deu) {
 function fEntrar(modo, email) {
   if (!temConta()) return avisa("Só funciona no app instalado");
   if (cta.dentro) return fMinhaConta();
-  const sabido = email == null ? cta.email : "", nova = (modo || (cta.email ? "entrar" : "criar")) === "criar", e = email == null ? cta.email : email;
+  const sabido = email == null ? cta.email : "", nova = modo === "criar", e = email == null ? cta.email : email;
   const troca = m => { const f = dadosFolha(); fEntrar(m, f.email == null ? undefined : f.email); };
   folha({
     titulo: nova ? "Criar a sua conta" : "Entrar na conta", ok: nova ? "Criar conta" : "Entrar", foco: sabido && !nova ? '[name="senha"]' : '[name="email"]', conta: () => {},

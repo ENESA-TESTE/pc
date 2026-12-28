@@ -4,7 +4,8 @@
 const ANTES = 10, MARGEM = 60, TOPOG = 40, PISOG = 214, DIASG = 184;
 const vibra = n => { if (nat) toque(); else if (navigator.vibrate) { try { navigator.vibrate(n || 6); } catch (e) { /* sem vibração */ } } };
 const dn = d => diasEntre(hoje(), d), dd = n => C.somaDias(hoje(), n), css = d => `path("${d}")`;
-const largura = () => Math.min(480, document.documentElement.clientWidth || innerWidth);
+/** Largura do desenho. No PC, com a janela larga, o alto da tela vai até 1180 pontos, ao lado do menu (pc/pc.css). */
+const largura = () => { const w = document.documentElement.clientWidth || innerWidth; return window.Android && window.Android.pc && w >= 900 ? Math.min(1180, w - 224 - 64) : Math.min(480, w); };
 /* Com a letra do celular grande, o Android aumenta todo texto do app, e só o texto. O número do alto já é grande e gira
    em casas de altura certa: --un desfaz o aumento. Nos gráficos e nos botões estreitos, --ap deixa crescer só um pouco. */
 let aumento = 1;
@@ -128,14 +129,18 @@ class Casca extends Motor.Base {
   marca(e) {
     const d = this.diaDe(e);
     this.curF = null;
+    if (PC && e.pointerType === "mouse") { // o mouse só mostra o dia. Com o botão apertado, muda o dia da compra; o clique leva até o cartão
+      if (d !== this.state.cursor) this.setState(this.comprando() && this.dedo ? { cursor: d, quando: Math.max(0, d) } : { cursor: d });
+      return;
+    }
     if (d === this.state.cursor) return;
     if (this.painel().evs.some(x => x.d === d)) vibra(6);
     this.setState(this.comprando() ? { cursor: d, quando: Math.max(0, d) } : { cursor: d, foco: null });
     this.levaTrilhoAte(d);
   }
-  pega(e) { this.dedo = true; this.tocou = false; clearTimeout(this.tc); this.marca(e); }
+  pega(e) { this.dedo = true; this.tocou = false; clearTimeout(this.tc); this.marca(e); if (PC) this.levaTrilhoAte(this.diaDe(e)); }
   leva(e) { if (this.dedo || e.pointerType === "mouse") this.marca(e); }
-  solta() { this.dedo = false; this.espera(); }
+  solta() { this.dedo = false; if (!PC) this.espera(); }
   sai(e) { if (e.pointerType === "mouse" && !this.dedo) this.setState({ cursor: null }); }
   espera(n = 2400) { clearTimeout(this.tc); this.tc = setTimeout(() => { if (this.dedo) return; this.curF = null; this.tocou = false; this.setState({ cursor: null }); }, n); }
   poeMira() {
@@ -154,7 +159,7 @@ class Casca extends Motor.Base {
   /* ---------- os cartões do que vem e o gráfico andam juntos ---------- */
   casas() { const el = this.r.trilho, l = el ? [...el.querySelectorAll("article")] : []; return l.map(x => Math.min(el.scrollWidth - el.clientWidth, x.offsetLeft - l[0].offsetLeft)); }
   rolaTrilho() {
-    if (this.mando || !this.tocou) return;
+    if (PC || this.mando || !this.tocou) return;
     const p = this.casas(), E = this.diasTrilho || [], x = this.r.trilho.scrollLeft;
     if (p.length < 2 || p.length !== E.length) return;
     let i = 0;
@@ -199,7 +204,7 @@ class Casca extends Motor.Base {
     const corpoN = tam > 8 ? 34 : tam > 7 ? 38 : tam > 6 ? 43 : 50, alto = 54;
     return {
       raiz: this.ref("raiz"), mini: this.ref("mini"), gravura: this.ref("gravura"), folhaS: this.ref("folhaS"), folhaA: this.ref("folhaA"), folhaT: this.ref("folhaT"), rolo: this.ref("rolo"), quadro: this.ref("quadro"), mira: this.ref("mira"), bandeira: this.ref("bandeira"), trilho: this.ref("trilho"),
-      titulo: NOMES_T[tela], tituloT: tela === "vista" ? "16px" : "17px", tituloE: tela === "vista" ? "100%" : "114%", temVolta: !["inicio", "dinheiro", "metas", "salario"].includes(tela), noPainel: tela === "inicio", temMes: !!x.mesAntes, antesFala: /^\d{4}$/.test(x.mesCurto) ? "Ano anterior" : "Mês anterior", depoisFala: /^\d{4}$/.test(x.mesCurto) ? "Próximo ano" : "Próximo mês", mesAntes: x.mesAntes, mesDepois: x.mesDepois, mesCurto: x.mesCurto || "",
+      titulo: PC && tela === "inicio" ? "Painel" : NOMES_T[tela], tituloT: tela === "vista" ? "16px" : "17px", tituloE: tela === "vista" ? "100%" : "114%", temVolta: !["inicio", "dinheiro", "metas", "salario"].includes(tela), noPainel: tela === "inicio", temMes: !!x.mesAntes, antesFala: /^\d{4}$/.test(x.mesCurto) ? "Ano anterior" : "Mês anterior", depoisFala: /^\d{4}$/.test(x.mesCurto) ? "Próximo ano" : "Próximo mês", mesAntes: x.mesAntes, mesDepois: x.mesDepois, mesCurto: x.mesCurto || "",
       olhoOn: D.ui.oculto, olhoFala: D.ui.oculto ? "Mostrar os valores" : "Esconder os valores", riscoOlho: D.ui.oculto ? 1 : 0, verAssist: tela === "inicio" ? "none" : "grid", sobraTopo: tela === "inicio" ? "84px" : "20px", forcaRosa: x.semRosa ? 0 : 0.14,
       verNumero: x.semNumero ? "none" : "block", rotulo: x.rotulo || "", resumo: x.resumo || "", corValor: v < 0 ? "#ffab99" : "#ffffff", cifra, verCifra: x.dias || x.pct ? "none" : "inline", corpoN: corpoN + "px", numeroFalado: `${x.rotulo || ""}, ${o ? "valor escondido" : x.dias ? int + nDias : x.pct ? int + "%" : Rv(v)}`,
       miniValor: x.dias ? int + nDias : x.pct ? int + "%" : cifra + " " + (o ? "••••" : int + "," + cent0), rolagem: calmo.matches ? "0s" : dedo ? ".14s" : ".45s", centavos: x.dias ? "\u00a0" + nDias.trim() : x.pct ? "%" : o ? "" : "," + cent0,
@@ -268,7 +273,7 @@ Object.assign(Casca.prototype, {
   },
   v_inicio(s) {
     const g = this.grafico(s), P = this.painel(), { l, fim, c } = g, livre = P.livre, q = this.simula(s), compra = this.comprando(s), fx = this.faixas(), novo = !D.sal.bruto && !D.receb.length && !D.gastos.length, b = temBanco();
-    const prox = P.evs.find(e => e.t === "cai"), longe = c != null && c !== 0, dataDoDia = px => D.datas.find(x => x.data === dd(px));
+    const prox = P.evs.find(e => e.t === "cai"), longe = !PC && c != null && c !== 0, dataDoDia = px => D.datas.find(x => x.data === dd(px));
     let v = livre - q.guardar, rotulo = q.guardar ? "Livre depois de guardar" : "Livre para gastar", resumo = !prox ? (novo ? "Vamos começar pelo salário" : b ? `No banco: ${R(saldoBanco())}` : "Nada marcado para cair") : b ? `No banco: ${R(saldoBanco())}. ${prox.nomes.length === 1 && prox.nomes[0].length < 15 ? prox.nomes[0] : "Cai mais"} ${quando(prox.data)}` : `${nomeCai(prox.nomes)}: ${R(prox.v)} ${quando(prox.data)}`;
     if (longe) {
       v = c < 0 ? P.passado[Math.max(0, ANTES + c)] : l[Math.min(c, DIASG)][1];
@@ -302,7 +307,7 @@ Object.assign(Casca.prototype, {
       temOnde: !novo && (onde.length > 1 || b), ondeTotal: `${b ? "No banco" : "Na conta"}: ${R(quantoTem())}`, onde: onde.map(([nome, x, id, cor]) => ({ nome, id, cor, valor: R(x), parte: Math.max(0, x), letra: x < 0 ? "var(--sai)" : "var(--tinta)" })),
       ...g, v, rotulo, resumo, temBanco: b && !longe, atualiza: () => { if (D.banco.erro) A.banco(); else { atualizaBanco(); this.forceUpdate(); } }, banco: lendoB ? "Lendo o banco…" : b && D.banco.erro ? `${D.banco.nome} parou` : b ? `${D.banco.nome}, ${bancoQuando()}` : "", bancoFala: "Ler o banco agora", bancoGira: lendoB ? "gira" : "",
       falaGrafico: `Gráfico do dinheiro livre: ${R(livre)} hoje e ${R(l[fim][1])} previstos para ${diaMes(dd(fim))}`, pega: this.pega, leva: this.leva, solta: this.solta, sai: this.sai,
-      bandeiraTexto: c == null ? "" : compra ? "Comprar em " + entreDias(dd(Math.max(0, c))) : c === 0 ? "hoje" : entreDias(dd(c)),
+      bandeiraTexto: c == null ? "" : PC ? this.diaNoMouse(c, l) : compra ? "Comprar em " + entreDias(dd(Math.max(0, c))) : c === 0 ? "hoje" : entreDias(dd(c)),
       faixas: fx.map(([nome], i) => ({ nome, on: i === s.faixa, letra: noTopo(i === s.faixa), vai: () => this.setState({ faixa: i, cursor: null }) })), faixaX: vaiX(s.faixa),
       temComeco: novo, comeco: novo ? cartaoComeco() : "", temVem: !novo, rolaTrilho: this.rolaTrilho, tocaTrilho: this.tocaTrilho, pegaTrilho: this.pegaTrilho, levaTrilho: this.levaTrilho, soltaTrilho: this.soltaTrilho,
       cartoes: cartoes.length ? cartoes : [{ d: 0, passo: "", quando: "Agora", falta: "", nome: "Nada para receber", valor: "", cor: "", depois: "Calcule o salário e lance as datas", botoes: [botao("Calcular", "ir", "salario", true)] }],
@@ -312,6 +317,11 @@ Object.assign(Casca.prototype, {
       acoes: [["Trabalhar mais", "M2 26L20 28.5V18L44 21V13L70 16.5", "M2 26L20 28.5V18L44 21V3.5L70 7", "extra"], ["Comprar algo", "M2 18L20 20.5V10L44 13V5L70 8.5", "M2 18L20 20.5V10L32 11.5V21L44 22.5V14.5L70 18", "compra"], ["Guardar agora", "M2 16L20 18.5V8L44 11V3L70 6.5", "M2 25L20 27.5V17L44 20V12L70 15.5", "guardar"]].map(([nome, base, traco, aba]) => ({ nome, base, traco, vai: () => (aba === "extra" && !D.sal.bruto ? A.cfgSalario() : this.simular(aba)) })),
       temDica: dicas.length > 0, dicaTexto: dicas.length ? dicas[iD][0] : "", dicaBotao: dicas.length ? dicas[iD][1] : "", dicaVai: dicas.length ? dicas[iD][2] : null, dicaN: dicas.length > 1 ? `${iD + 1} de ${dicas.length}` : "", verOutra: dicas.length > 1 ? "grid" : "none", outraDica: () => this.setState({ dica: iD + 1 }), abreClaude: () => A.claude()
     };
+  },
+  /** No PC, o que o mouse mostra em cima do dia: a data, o livre e o que cai ou vence nele. */
+  diaNoMouse(c, l) {
+    const P = this.painel(), v = c < 0 ? P.passado[Math.max(0, ANTES + c)] : l[Math.min(c, DIASG)][1], e = P.evs.filter(x => x.d === c && c > 0), cai = e.find(x => x.t === "cai"), ven = e.find(x => x.t === "vence"), nota = cai ? `cai ${nomeCai(cai.nomes)}, ${R(cai.v)}` : ven ? `vence ${ven.nomes.length > 1 ? plural(ven.nomes.length, "conta", "contas") : ven.nomes[0]}, ${R(ven.v)}` : "";
+    return `${c === 0 ? "Hoje" : diaMes(dd(c))}: ${R(v)} ${v < 0 ? "" : "livres"}${nota ? " (" + nota + ")" : ""}`.replace(" (", "(").replace("(", " (");
   },
   renderCurto() { const g = soma(D.metas.filter(m => !m.feita), m => C.resta(m)); return g >= 1 ? `Perto de ${Rn(C.rende(g, 1, taxasHoje()).cdi, 0)} por mês no CDB` : "CDB, Tesouro, poupança, dólar e euro"; },
   /** O desenho e o andamento de uma meta. */
@@ -490,7 +500,7 @@ Object.assign(Casca.prototype, {
     const resumo = diaF ? (lista.length ? plural(lista.length, "gasto", "gastos") : "Nenhum gasto") : f !== "Tudo" ? `${plural(lista.length, "gasto", "gastos")}, ${Math.round(v / Math.max(1, total) * 100)}% do mês` : !total ? "Nada anotado neste mês" : D.limite && este && restaL > 0 ? `Ainda dá para gastar ${R(cent(restaL / faltam))} por dia` : `Média de ${R(cent(media))} por dia`;
     const tudo = f === "Tudo", contas = C.contasDe(D, m), faltaC = soma(contas.filter(c => !c.gasto), c => c.valor), t = tudo ? D.limite : D.tetos[f], vF = tudo ? g1 : soma(todos.filter(g => g.cat === f), g => g.valor), seis = C.ultimosMeses(D, m > mesHoje() ? m : mesHoje() > somaMes(m, 5) ? somaMes(m, 2) : mesHoje(), 6), altoM = Math.max(1, ...seis.map(x => x.v)), entrouHoje = d => soma(D.receb.filter(r => r.real != null && r.data === d), r => r.real);
     const itens = [...lista.map((g, i) => ({ d: g.data, i, x: g })), ...(f === "Tudo" ? D.receb.filter(r => r.real != null && r.data.startsWith(m) && (!diaF || r.data === diaF)).map((r, i) => ({ d: r.data, i: 1e5 + i, r })) : [])].sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : b.i - a.i));
-    const dias = [...new Set(itens.map(x => x.d))], item = ({ x, r }) => (r ? { nome: r.nome, cat: "Entrada", icone: ico("baixar"), fundo: "var(--tom-f)", valor: "+ " + R(r.real), cor: "var(--entra)", a: "editReceb", id: r.id } : { nome: x.nome, cat: [x.nome === x.cat ? "" : x.cat, x.conta ? "conta fixa" : "", x.mov ? "do banco" : ""].filter(Boolean).join(", "), icone: ico(COR[x.cat][0]), fundo: "var(--campo)", valor: "− " + R(x.valor), cor: "var(--tinta)", a: "editGasto", id: x.id });
+    const dias = [...new Set(itens.map(x => x.d))], item = ({ x, r }) => (r ? { nome: r.nome, cat: "Entrada", icone: ico("baixar"), fundo: "var(--tom-f)", valor: "+ " + R(r.real), cor: "var(--entra)", a: "editReceb", id: r.id } : { nome: x.nome, cat: [x.nome === x.cat ? "" : x.cat, x.conta ? "conta fixa" : "", x.mov ? "do banco" : "", x.imp ? "por impulso" : ""].filter(Boolean).join(", "), icone: ico(COR[x.cat][0]), fundo: "var(--campo)", valor: "− " + R(x.valor), cor: "var(--tinta)", a: "editGasto", id: x.id });
     return {
       v, rotulo: diaF ? "Gastos de " + diaMes(diaF) : f === "Tudo" ? "Gastos de " + mesDe(m) : `${f} em ${mesDe(m)}`, resumo, mesCurto: mesAno(m), mesAntes: () => A.mesG(-1), mesDepois: () => A.mesG(1), falaBarras: `Gastos por dia em ${mesDe(m)}, total de ${R(total)}`,
       pegaE: e => { const d = this.diaE(e, n); this.arE = { antes: diaF, d, mexeu: false }; if (d !== diaF) this.setState({ diaF: d }); }, levaE: e => { const a = this.arE; if (!a) return; if (this.solto(e)) { this.arE = null; return; } const d = this.diaE(e, n); if (d === a.d) return; a.d = d; a.mexeu = true; vibra(4); this.setState({ diaF: d }); },
@@ -744,7 +754,7 @@ Object.assign(Casca.prototype, {
       fluxos: nos.map((n, i) => { const h = n.a1 - n.a0, d = Array.from({ length: 14 }, (_, w) => { const y = (w + 0.5) / 14 * h, A1 = (n.a0 + y).toFixed(2), B = (n.b0 + y).toFixed(2); return "M29 " + A1 + "C125 " + A1 + " 130 " + B + " 226 " + B; }).join(""), p = "M226 " + F(n.b0) + "L236 " + F(n.b0) + "L236 " + F(n.b1) + "L226 " + F(n.b1) + "Z", on = sel === n; return { nome: n.k, d, dc: css(d), p, pc: css(p), tinta: n.tinta, fio: on ? "#ffffff" : "var(--hl)", grosso: Math.max(0.12, h / 14 * (on ? 0.6 : 0.46)).toFixed(2) + "px", forca: !sel || on ? 1 : 0.28, on, letra: !sel || on ? "#ffffff" : "var(--hs)", y: F(ys[i]) + "px", valor: inteiro(n.v), fala: `${n.k}, ${R(n.v)}`, vai: () => { vibra(5); this.setState({ fluxo: on ? null : n.k }); } }; }),
       temMudou: x.cats.length > 0 || temA, mesCompara: temA ? `Em relação a ${mesDe(ant)}` : "O que mais pesou", mesTraco: temA ? `A barra é ${nome}. O traço marca ${mesDe(ant)}.` : `Os gastos de ${nome}, do maior para o menor.`,
       mudou: cmp.map(([k, v, w]) => [k, v, cent(v - w), w]).sort((p, r) => (temA ? Math.abs(r[2]) - Math.abs(p[2]) : r[1] - p[1])).slice(0, 7).map(([k, v, d, w]) => ({ nome: k, valor: Rn(v, 0), w: v / mx * 100 + "%", antes: temA ? w / mx * 100 + "%" : "0%", temAntes: temA ? 1 : 0, dif: !temA ? Math.round(v / Math.max(1, x.gastou) * 100) + "%" : Math.abs(d) < 1 ? "igual" : `${Rn(Math.abs(d), 0)} a ${d < 0 ? "menos" : "mais"}`, cor: temA && d < -1 ? "var(--entra)" : "var(--tinta)", vai: () => { this.filtro = k; A.verGastosMes(m); } })),
-      mesFrase: x.entrou && partes.length ? `De cada R$\u00a0100 que entraram, ${partes.join(", ").replace(/, ([^,]*)$/, " e $1")}.` : `Saíram ${R(x.gastou)} em ${nome}.`, mesMaior: x.maior ? `O maior gasto foi ${x.maior.nome}, ${R(x.maior.valor)}, no dia ${+x.maior.data.slice(8)}. ${x.n > 1 ? "Foram" : "Foi"} ${plural(x.n, "gasto", "gastos")} em ${plural(x.dias, "dia", "dias")}.` : "", mesSegura: this.mem("segura", seguraMeses), ...(q => ({ temPeq: q.n > 2, peqFrase: `Os ${q.n} gastos de até R$\u00a0${q.ate} deram ${R(q.v)}, ${Math.max(1, Math.round(q.v / Math.max(1, x.gastou) * 100))}% do que saiu.`, peq: q.nomes.slice(0, 5).map(y => ({ nome: y.nome, vezes: plural(y.n, "vez", "vezes"), valor: R(y.v), fala: `${y.nome}, ${plural(y.n, "vez", "vezes")}, ${R(y.v)}. Procurar`, vai: () => A.procurar(y.nome) })) }))(C.pequenos(D, m)),
+      mesFrase: x.entrou && partes.length ? `De cada R$\u00a0100 que entraram, ${partes.join(", ").replace(/, ([^,]*)$/, " e $1")}.` : `Saíram ${R(x.gastou)} em ${nome}.`, mesMaior: x.maior ? `O maior gasto foi ${x.maior.nome}, ${R(x.maior.valor)}, no dia ${+x.maior.data.slice(8)}. ${x.n > 1 ? "Foram" : "Foi"} ${plural(x.n, "gasto", "gastos")} em ${plural(x.dias, "dia", "dias")}.` : "", mesSegura: this.mem("segura", seguraMeses), ...(q => ({ temPeq: q.n > 2, peqFrase: `Os ${q.n} gastos de até R$\u00a0${q.ate} deram ${R(q.v)}, ${Math.max(1, Math.round(q.v / Math.max(1, x.gastou) * 100))}% do que saiu.`, peq: q.nomes.slice(0, 5).map(y => ({ nome: y.nome, vezes: plural(y.n, "vez", "vezes"), valor: R(y.v), fala: `${y.nome}, ${plural(y.n, "vez", "vezes")}, ${R(y.v)}. Procurar`, vai: () => A.procurar(y.nome) })) }))(C.pequenos(D, m)), ...((q, a) => ({ temImp: q.n > 0, impFrase: `${q.n === 1 ? "Foi 1 gasto" : `Foram ${q.n} gastos`} que não ${q.n === 1 ? "estava" : "estavam"} nos planos: ${R(q.v)}, ${Math.max(1, Math.round(q.v / Math.max(1, x.gastou) * 100))}% do que saiu.${!a.n ? "" : Math.abs(q.v - a.v) < 1 ? ` O mesmo que em ${mesDe(ant)}.` : ` ${R(Math.abs(cent(q.v - a.v)))} a ${q.v < a.v ? "menos" : "mais"} que em ${mesDe(ant)}.`}`, imps: q.l.slice(0, 5).map(g => ({ nome: g.nome, dia: diaMes(g.data), valor: R(g.valor), id: g.id, fala: `${g.nome}, ${diaMes(g.data)}, ${R(g.valor)}. Editar` })) }))(C.impulsos(D, m), C.impulsos(D, ant)),
       temTinha: evo.length > 1, falaTinha: "No fim de cada mês: " + evo.map(e => `${mesDe(e.m)} ${R(e.v)}`).join(", "), tinhaN: `repeat(${Math.max(1, evo.length)}, minmax(0, 1fr))`, tinhaG: evo.length > 7 ? "5px" : "10px", tinha: evo.map((e, i) => ({ id: e.m, on: e.m === m, fala: `${mesDe(e.m)}: ${R(e.v)}`, nome: mesDe(e.m).slice(0, 3), valor: evo.length < 7 || e.m === m ? (e.v < 0 && !D.ui.oculto ? "−" : "") + inteiro(e.v) : "", h1: Math.max(2, Math.max(0, e.v) / alto * 136) + "px", cor: e.m === m ? "var(--tom)" : RISCAT, espera: i * 40 + "ms", letra: e.m === m ? "var(--tinta)" : "var(--fraco)" }))
     };
   }

@@ -336,6 +336,7 @@
       const x = { id: id(g), nome: texto(g.nome, "Gasto"), valor: g.valor, data: g.data, cat: cat(g.cat) };
       if (texto(g.conta, "") && ehMes(g.cm)) { x.conta = g.conta; x.cm = g.cm; } // pagamento de uma conta fixa
       if (texto(g.mov, "")) x.mov = g.mov; // veio do banco
+      if (g.imp === true) x.imp = true; // por impulso, e não planejado
       if (g.tr === true) x.tr = true; // o troco dele já foi para o cofrinho
       return x;
     });
@@ -976,6 +977,12 @@
         : `Até ${dm(r.ate)} não chega a ${R$(qm.v)}${tudo ? "" : " a mais"}. Com ${nomeDias(j.dias)}, ${tudo ? `vai para ${R$(vai)} ${onde}` : `caem ${R$(j.mais)} a mais ${onde}`}.`;
       return { v: j.mais, rot: `${r.chega ? "Com" : "O máximo, com"} ${nomeDias(j.dias)}`, tom: r.chega ? "sim" : "", fala: antes + fala, linhas: jt.map(x => [caps(nomeDias(x.dias)), x.mais]), ver };
     }
+    // quanto gastei por impulso
+    if (eh(/\bimpulsos?\b/)) {
+      const p = periodoDe(s, dia), x = p && p.mes ? p.mes : m, nm = MESES[+x.slice(5) - 1], q = impulsos(D, x), tot = soma(D.gastos.filter(g => g.data.startsWith(x)), g => g.valor), ant = impulsos(D, somaMes(x, -1));
+      if (!q.n) return { fala: `Nenhum gasto marcado como impulso em ${nm}. Ao anotar, toque em Foi por impulso.`, ver: { a: "novo", nome: "Anotar um gasto" } };
+      return { v: q.v, rot: `Por impulso, em ${nm}`, fala: `Em ${nm} ${q.n === 1 ? "foi 1 gasto" : `foram ${q.n} gastos`} por impulso, ${R$(q.v)}, ${Math.max(1, Math.round((q.v / tot) * 100))}% do que saiu.${ant.n ? ` No mês anterior, ${R$(ant.v)}.` : ""}`, linhas: q.l.slice(0, 5).map(g => [g.nome, g.valor]), ver: { a: "verResumo", id: x, nome: "Ver o mês" } };
+    }
     // para onde foi o meu dinheiro
     if (eh(/\b(pra|para|por) ?onde\b.*\b(foi|vai|vao|indo|foram)\b|\bonde\b.*\b(meu dinheiro|o dinheiro)\b.*\b(foi|vai|indo)\b|\ba toa\b|\bgastos? pequenos?\b|\bbesteiras?\b/)) {
       const p = periodoDe(s, dia), x = p && p.mes ? p.mes : m, nm = MESES[+x.slice(5) - 1], cs = porCategoria(D, x), tot = soma(cs, c => c.v), q = pequenos(D, x), ver = { a: "verResumo", id: x, nome: "Ver o mês" };
@@ -1189,7 +1196,8 @@
   const UNIDADES = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, catorze: 14, quatorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
     vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, trezentos: 300, quatrocentos: 400, quinhentos: 500, seiscentos: 600, setecentos: 700, oitocentos: 800, novecentos: 900 };
   /** Entende "mercado 45 reais", "gastei 12 e 50 na padaria" ou "recebi duzentos reais do João". */
-  function lerFala(frase) {
+  function lerFala(dita) {
+    const imp = /\bpor impulso\b/i.test(dita), frase = imp ? dita.replace(/,? *(foi )?por impulso\b/i, " ") : dita;
     const pal = String(frase || "").replace(/R\$\s*/gi, " ").replace(/(\d)\s*(reais|real)\b/gi, "$1 $2").replace(/[!?;:]+/g, " ").trim().split(/\s+/).filter(Boolean);
     const cru = pal.map(p => simples(p).replace(/^[.,]+|[.,]+$/g, "")), usada = pal.map(() => false);
     const num1 = i => { const p = cru[i]; if (p === undefined) return null; const n = /^\d[\d.,]*$/.test(p) ? valor(/^\d+\.\d{1,2}$/.test(p) ? p.replace(".", ",") : p) : null; return n != null ? n : UNIDADES[p] !== undefined ? UNIDADES[p] : null; };
@@ -1225,7 +1233,7 @@
     while (l.length && (FORA.test(l[0][1]) || (guardar && GUARDAR.test(l[0][1])))) l.shift();
     while (l.length && FORA.test(l[l.length - 1][1])) l.pop();
     const nome = l.map(x => x[0].replace(/^[.,]+|[.,]+$/g, "")).join(" ").slice(0, 60).trim();
-    return { tipo: emprestou ? "emprestei" : guardar ? "guardar" : receb ? "receb" : "gasto", valor: v, nome: nome ? nome[0].toUpperCase() + nome.slice(1) : "", cat: categoria(frase) };
+    return { tipo: emprestou ? "emprestei" : guardar ? "guardar" : receb ? "receb" : "gasto", valor: v, nome: nome ? nome[0].toUpperCase() + nome.slice(1) : "", cat: categoria(frase), ...(imp ? { imp } : {}) };
   }
 
   /** "Trabalhei domingo a 100%" ou "fiz 5 horas extras ontem a 70": o dia, o tipo e as horas, se a pessoa disse. */
@@ -1259,6 +1267,11 @@
     const l = D.gastos.filter(g => g.data.startsWith(m) && !g.conta && g.valor > 0 && g.valor <= ate), g = {};
     l.forEach(x => { const k = simples(x.nome); g[k] = g[k] || { nome: x.nome, n: 0, v: 0 }; g[k].n++; g[k].v = cent(g[k].v + x.valor); });
     return { ate, n: l.length, v: soma(l, x => x.valor), nomes: Object.values(g).sort((a, b) => b.v - a.v || b.n - a.n) };
+  }
+  /** Os gastos por impulso do mês: quantos, quanto e quais, do maior para o menor. */
+  function impulsos(D, m) {
+    const l = D.gastos.filter(g => g.imp && g.data.startsWith(m)).sort((a, b) => b.valor - a.valor);
+    return { n: l.length, v: soma(l, g => g.valor), l };
   }
   /** Total gasto nos últimos n meses, do mais antigo para o mais novo. */
   const ultimosMeses = (D, m, n) => Array.from({ length: n }, (_, i) => somaMes(m, i - n + 1)).map(x => ({ m: x, v: soma(D.gastos.filter(g => g.data.startsWith(x)), g => g.valor) }));
@@ -1530,7 +1543,7 @@
     }).concat([[{ v: "Total", e: NOME }, ...["B", "C", "D", "E"].map((c, k) => ({ f: `SUM(${c}${l0}:${c}${l0 + meses.length - 1})`, v: soma(meses, m => { const x = resumo(D, m); return [x.entrou, x.gastou, x.guardou, cent(x.entrou - x.gastou)][k]; }), e: FORTE }))]]),
     [[{ v: "Meu Dinheiro", e: TIT }], [{ v: `Tirado do app em ${+dia.slice(8)} de ${MESES[+dia.slice(5, 7) - 1]} de ${dia.slice(0, 4)}`, e: LEVE }], [], [{ v: "Livre para usar", e: N }, r(t.livre)], [{ v: "Guardado nas metas", e: N }, r(preso)], [{ v: "Total", e: NOME }, { f: "B4+B5", v: cent(t.livre + preso), e: FORTE }], []]);
     aba("Recebimentos", [13, 34, 16, 16, 16], ["Data", "Nome", "Previsto", "Caiu", "Situação"], porData(D.receb).map(x => [d(x.data), x.nome, r(x.prev), r(x.real), x.real == null ? "Aguardando" : "Caiu"]));
-    aba("Gastos", [13, 34, 18, 16, 14], ["Data", "Nome", "Categoria", "Valor", "Conta fixa"], porData(D.gastos).map(x => [d(x.data), x.nome, x.cat, r(x.valor), x.conta ? "Sim" : ""]));
+    aba("Gastos", [13, 34, 18, 16, 14, 16], ["Data", "Nome", "Categoria", "Valor", "Conta fixa", "Por impulso"], porData(D.gastos).map(x => [d(x.data), x.nome, x.cat, r(x.valor), x.conta ? "Sim" : "", x.imp ? "Sim" : ""]));
     aba("Contas fixas", [30, 18, 16, 14, 14], ["Nome", "Categoria", "Valor", "Vence no dia", "Parcelas"], D.contas.map(x => [x.nome, x.cat, r(x.valor), { v: x.dia, e: N }, x.vezes ? { v: x.vezes, e: N } : ""]));
     const onde = m => (m.onde ? ONDE[m.onde][0] : ""), hab = m => (m.hab ? `${m.hab.v ? "R$ " + fmt(m.hab.v) : m.hab.pct + "%"} ${m.hab.dia === "r" ? "do pagamento" : m.hab.dia === "a" ? "do adiantamento" : "de cada pagamento"}${m.hab.ate ? ", até " + m.hab.ate.slice(5) + "/" + m.hab.ate.slice(0, 4) : ""}` : "");
     aba("Metas", [30, 16, 16, 16, 12, 14, 18, 40, 16], ["Nome", "Valor", "Guardado", "Falta", "Pronto", "Prazo", "Onde fica", "Hábito", "Situação"], D.metas.map((m, i) => [nome(m), m.alvo ? r(m.alvo) : "Sem valor", r(m.guardado), m.alvo ? { f: `MAX(0,B${i + 2}-C${i + 2})`, v: Math.max(0, cent(m.alvo - m.guardado)), e: R$ } : "", m.alvo ? { f: `MIN(1,C${i + 2}/B${i + 2})`, v: Math.min(1, m.guardado / m.alvo), e: PC } : "", d(m.ate), onde(m), hab(m), m.feita ? "Concluída" : m.alvo && m.guardado >= m.alvo ? "Completa" : "Em andamento"]));
@@ -1559,7 +1572,7 @@
     ALIQUOTAS, TABELA, IR, CATEGORIAS, MESES, DIAS, JORNADA,
     cent, soma, fmt, fmtHoras, valor,
     iso, dataDe, ehData, somaDias, diasEntre, somaMes, mesesEntre, ultimoDia, noMes, nomeMes, feriados, diasDoMes,
-    inss, irrf, horas, salario, horasDe, folha, mudaDepois, mudaRegra, periodo, folhaDoDia, dadosDaFolha, diasDaFolha, decimo, ferias, fgtsEm, alvoEm, partesDe, acertaAlvo, pagarParte, desfazParte, mesNovo, inicial, migrar, FORMATO, canon, paraConta, daConta, juntarDados, temDados, BASE, CAMBIO, irDe, rende, moeda, troca, lerFala, lerExtra, entradas, previsao, posso, porCategoria, ultimosMeses, totais, contasDe, gastosDia, deixarMes, deixar, sugestao, quintoUtil, ONDE, doHabito, habitosDevidos, proximoHabito, vezesDoMes, carne, sequencia, virouCostume, lotes, rendeu, projeta, fechamento, evolucao, parecemConta, TROCOS, trocoDe, troco, devem, emprestado, comDinheiro, noPeriodo, fimDaData, gastoNaData, reserva, folgaDe, lerHolerite, confere, fechaQueBate, simulaExtras, folhasAbertas, diasDeFolga, paraGanhar, nomeDias, querMais, pequenos, trabalho, comparaParcelas, segura, financia, cabeNaRenda, faltaMarcar, agenda, diaADia, ehPergunta, periodoDe, dataAlvo, pergunta, resta, simples, plano, resumo, repetidos, porMes, movimentos, parece, naConta, vale, explica, anotarMovimento, chave, reconhece, receberMovimentos, categoria, limpaNome, avisos, paraCalendario, calendario, planilha, saidas, acertaDatas, refDe, segundaDe, semana
+    inss, irrf, horas, salario, horasDe, folha, mudaDepois, mudaRegra, periodo, folhaDoDia, dadosDaFolha, diasDaFolha, decimo, ferias, fgtsEm, alvoEm, partesDe, acertaAlvo, pagarParte, desfazParte, mesNovo, inicial, migrar, FORMATO, canon, paraConta, daConta, juntarDados, temDados, BASE, CAMBIO, irDe, rende, moeda, troca, lerFala, lerExtra, entradas, previsao, posso, porCategoria, ultimosMeses, totais, contasDe, gastosDia, deixarMes, deixar, sugestao, quintoUtil, ONDE, doHabito, habitosDevidos, proximoHabito, vezesDoMes, carne, sequencia, virouCostume, lotes, rendeu, projeta, fechamento, evolucao, parecemConta, TROCOS, trocoDe, troco, devem, emprestado, comDinheiro, noPeriodo, fimDaData, gastoNaData, reserva, folgaDe, lerHolerite, confere, fechaQueBate, simulaExtras, folhasAbertas, diasDeFolga, paraGanhar, nomeDias, querMais, pequenos, impulsos, trabalho, comparaParcelas, segura, financia, cabeNaRenda, faltaMarcar, agenda, diaADia, ehPergunta, periodoDe, dataAlvo, pergunta, resta, simples, plano, resumo, repetidos, porMes, movimentos, parece, naConta, vale, explica, anotarMovimento, chave, reconhece, receberMovimentos, categoria, limpaNome, avisos, paraCalendario, calendario, planilha, saidas, acertaDatas, refDe, segundaDe, semana
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Contas = api;

@@ -201,9 +201,13 @@ const Entrada = (() => {
     x.id = "atalhos";
     x.innerHTML = l.map(([i, n, a, id]) => `<button type="button" data-a="${a}" data-id="${id}">${ico(i)}<span>${n}</span></button>`).join("") + `<button type="button" class="conta" data-a="conta">${ico("nuvem")}<span></span></button>`;
     document.body.append(x);
-    const olha = () => { x.querySelectorAll('[data-a="ir"]').forEach(b => b.classList.toggle("aqui", b.dataset.id === tela1())); document.body.classList.toggle("no-atalho", !!x.querySelector(".aqui")); const s = x.querySelector(".conta span"), t = S.falhou === "rede" ? "Sem internet" : S.falhou && S.falhou !== "espera" ? "Veja a sua conta" : "Igual ao celular"; if (s.textContent !== t) s.textContent = t; if (s.parentNode.title !== contaDiz()) s.parentNode.title = contaDiz(); };
+    const olha = () => { x.querySelectorAll('[data-a="ir"]').forEach(b => b.classList.toggle("aqui", b.dataset.id === tela1())); document.body.classList.toggle("no-atalho", !!x.querySelector(".aqui")); const s = x.querySelector(".conta span"), t = S.falhou === "rede" ? "Sem internet" : S.falhou && S.falhou !== "espera" ? "Veja a sua conta" : "Dados em dia"; if (s.textContent !== t) s.textContent = t; if (s.parentNode.title !== contaDiz()) s.parentNode.title = contaDiz(); };
     new MutationObserver(olha).observe(document.getElementById("app"), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-current"] });
     setInterval(olha, 1000);
+    // no computador, ninguém toca: clica
+    const troca = t => t.replace(/\bToque ou passe o dedo\b/g, "Clique ou arraste").replace(/\bPasse o dedo\b/g, "Passe o mouse").replace(/\bpasse o dedo\b/g, "passe o mouse").replace(/\bToque\b/g, "Clique").replace(/\btoque\b/g, "clique").replace(/\bTocar\b/g, "Clicar").replace(/\btoca\b/g, "clica");
+    const palavras = raiz => { const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) { const t = troca(n.data); if (t !== n.data) n.data = t; } };
+    ["app", "folha", "aviso"].forEach(id => { const r = document.getElementById(id); palavras(r); new MutationObserver(l => l.forEach(m => palavras(m.target.nodeType === 3 ? m.target.parentNode || r : m.target))).observe(r, { childList: true, subtree: true, characterData: true }); });
     olha();
     // o teclado do computador faz o papel dos números da tela
     document.addEventListener("keydown", e => {

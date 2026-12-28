@@ -1,40 +1,102 @@
-/* Só do computador: os botões na esquerda, as janelas no meio da tela e a tela de entrar. */
+/* Só do computador: o menu na esquerda, o alto da tela de ponta a ponta, o resto em duas colunas e as janelas no meio. */
 .pc { --menu: 224px; }
 .pc body { background: var(--campo); }
-.pc .casca { max-width: 880px !important; padding-bottom: 40px !important; }
-.pc .casca > .desliza { height: 52px !important; padding-top: 0 !important; max-width: 880px !important; }
 .pc body::before { display: none; }
 .pc button, .pc summary, .pc label { cursor: pointer; }
-@media (hover: hover) { .pc .toca:hover, .pc .item.menu:hover { opacity: .82; } }
+.pc .casca { padding-bottom: 86px !important; } .pc .casca > .desliza { height: 52px !important; padding-top: 0 !important; }
+.pc #atalhos { display: none; }
 
 @media (min-width: 900px) {
-  .pc body { padding-left: var(--menu); }
-  .pc .casca > .desliza { left: var(--menu) !important; }
-  .pc .casca > nav { right: auto !important; top: 0; width: var(--menu); max-width: none !important; display: flex !important; flex-direction: column; align-items: stretch !important; gap: 4px; padding: 20px 14px !important; border-top: 0 !important; border-right: 1px solid var(--linha); font-size: 16px !important; overflow: hidden; }
+  .pc body { padding-left: var(--menu); --lado: max(32px, calc((100vw - var(--menu) - 1180px) / 2)); }
+  .pc .casca { max-width: none !important; padding-bottom: 48px !important; background: none !important; }
+  .pc .casca > .desliza { left: var(--menu) !important; width: auto !important; max-width: none !important; padding: 0 var(--lado) !important; }
+
+  /* o alto da tela */
+  .pc .casca > div:not(.chega):not(.velho):first-of-type { padding-left: var(--lado); padding-right: var(--lado); }
+  .pc .casca > div:first-of-type > img { right: 40px !important; }
+  .pc .casca > div:first-of-type > header, .pc .casca > div:first-of-type > section { padding-left: 0 !important; padding-right: 0 !important; }
+  .pc .casca > div:first-of-type > header { padding-top: 18px !important; margin-right: -10px; }
+  .pc .casca > div:first-of-type > div > [role="group"]:last-child:not(.trilho) { max-width: 520px; margin-left: 0 !important; margin-right: 0 !important; margin-top: 12px !important; }
+  .pc .casca > div:first-of-type .trilho { margin-left: 0 !important; margin-right: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+
+  /* nas metas e nas datas, o desenho fica do lado do número */
+  .pc .casca > div:first-of-type:has(> div > .trilho:is([aria-label="Qual meta"], [aria-label="Qual data"])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 620px); column-gap: 40px; padding-bottom: 26px !important; }
+  .pc .casca > div:first-of-type:has(> div > .trilho:is([aria-label="Qual meta"], [aria-label="Qual data"])) > header { grid-column: 1 / -1; }
+  .pc .casca > div:first-of-type:has(> div > .trilho:is([aria-label="Qual meta"], [aria-label="Qual data"])) > section { align-self: center; padding-bottom: 60px !important; }
+  .pc .casca > div:first-of-type:has(> div > .trilho:is([aria-label="Qual meta"], [aria-label="Qual data"])) > div { margin-top: 0 !important; }
+
+  /* o resto: folhas brancas em cima do fundo */
+  .pc .casca > .chega { margin: 22px var(--lado) 0; padding: 24px 28px 28px !important; background: var(--papel); border-radius: 18px; }
+  .pc .casca > .chega > .trilho { margin-left: 0 !important; margin-right: 0 !important; padding-left: 0 !important; padding-right: 0 !important; flex-wrap: wrap; }
+
+  /* painel */
+  .pc .casca > div.chega:not(.velho) { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 22px; align-items: start; background: none; padding: 0 !important; margin-top: 0; }
+  .pc [aria-label="O que vem pela frente"] { grid-column: 1 / -1; min-width: 0; }
+  .pc [aria-label="O que vem pela frente"] .trilho { padding: 0 0 10px !important; scrollbar-width: thin; scrollbar-color: var(--linha) transparent; }
+  .pc [aria-label="O que vem pela frente"] .trilho::-webkit-scrollbar { display: block; height: 8px; }
+  .pc [aria-label="O que vem pela frente"] article { flex: 0 0 372px !important; width: 372px !important; }
+  .pc .col1, .pc .col2 { min-width: 0; display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
+  .pc .col1 > *, .pc .col2 > * { margin: 0 !important; }
+  .pc .col1 > section, .pc .col2 > section:not([aria-label="Dicas"]) { background: var(--papel); border-radius: 18px; padding: 22px 24px 24px !important; }
+  .pc .col1 > .velho { padding: 0 !important; }
+  .pc .col1 > div:not(.velho) > :first-child { background: var(--papel) !important; }
+  .pc .col2 [aria-label="Simular"] button, .pc [aria-label="Simular"] button { padding: 12px !important; font-size: 14px !important; }
+
+  /* extrato */
+  .pc [aria-label="Lista do extrato"] > div:last-child { padding: 0 !important; display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto 1fr; column-gap: 56px; }
+  .pc .ex1 { grid-column: 2; grid-row: 1; } .pc .ex2 { grid-column: 1; grid-row: 1 / 3; margin-top: -14px; } .pc .ex3 { grid-column: 2; grid-row: 2; }
+  .pc .ex1:has(#achados) { grid-column: 1; grid-row: 1 / 3; } .pc .ex1:has(#achados) ~ .ex2 { display: none; }
+
+  /* metas, horas e datas */
+  .pc .duo, .pc #horas, .pc [aria-label="Feriados"] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 56px; align-items: start; }
+  .pc .me2 > div:first-child > h2:first-child { margin-top: 0 !important; } .pc .ho2 > .velho { margin-top: 0 !important; }
+  .pc [aria-label="Feriados"] { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .pc [aria-label="Meta"] > .velho:empty { display: none; }
+
+  /* resumo, ajustes e o guia: os blocos descem pelas duas colunas */
+  .pc [aria-label="Resumo"], .pc [aria-label="Comparar"], .pc .casca > .velho.chega { columns: 2; column-gap: 56px; column-rule: 1px solid var(--linha); }
+  .pc [aria-label="Resumo"] > *, .pc [aria-label="Comparar"] > *, .pc .casca > .velho.chega > * { break-inside: avoid; }
+  .pc [aria-label="Comparar"] > h2 { break-after: avoid; }
+  .pc .casca > .velho.chega > .cartao:first-child, .pc [aria-label="Resumo"] > :first-child h2 { margin-top: 0 !important; }
+  /* as de uma coluna só */
+  .pc [aria-label="Contas do mês"], .pc [aria-label="Conferir com o papel"], .pc [aria-label="Lembrar"], .pc [aria-label="Já pagaram"], .pc [aria-label="A casa"] { width: min(760px, 100vw - var(--menu) - 64px); margin-left: auto !important; margin-right: auto !important; box-sizing: border-box; }
+
+  /* o menu */
+  .pc .casca > nav { right: auto !important; top: 0; width: var(--menu); max-width: none !important; display: flex !important; flex-direction: column; align-items: stretch !important; gap: 4px; padding: 76px 14px 14px !important; border: 0 !important; background: color-mix(in srgb, var(--hp) 82%, #000) !important; font-size: 16px !important; overflow: hidden; }
+  .pc .casca > nav::before { content: "Meu Dinheiro"; position: absolute; left: 28px; top: 26px; color: #fff; font-size: 19px; font-weight: 600; font-stretch: 114%; letter-spacing: -.01em; }
   .pc .casca > nav > .desliza { display: none !important; }
-  .pc .casca > nav > button { flex: none; width: 100%; margin: 0 !important; padding: 0 14px; height: 46px !important; border-radius: 12px !important; flex-direction: row !important; justify-content: flex-start !important; gap: 14px !important; }
-  .pc .casca > nav > button[aria-current="page"], .pc .casca > nav > button[aria-current="true"] { background: var(--tom-f); font-weight: 600; }
-  .pc .no-atalho .casca > nav > button[aria-current]:not([data-a="novo"]) { background: none; color: var(--fraco) !important; font-weight: 500; }
-  .pc .casca > nav > [data-a="novo"] { order: -1; height: 50px !important; margin-bottom: 10px !important; display: flex !important; align-items: center; justify-content: center !important; gap: 8px !important; font-weight: 600; }
+  .pc .casca > nav > button { flex: none; width: 100%; margin: 0 !important; padding: 0 14px; height: 44px !important; border-radius: 12px !important; flex-direction: row !important; justify-content: flex-start !important; gap: 14px !important; color: var(--hs) !important; transition: background .15s; }
+  .pc .casca > nav > button:hover, #atalhos button:hover { background: #ffffff12; }
+  .pc .casca > nav > button[aria-current="page"], #atalhos button.aqui { background: var(--hg) !important; color: #fff !important; font-weight: 600; }
+  .pc .no-atalho .casca > nav > button[aria-current]:not([data-a="novo"]) { background: none !important; color: var(--hs) !important; font-weight: 500; }
+  .pc .casca > nav > [data-a="novo"] { order: -1; height: 48px !important; margin-bottom: 12px !important; display: flex !important; align-items: center; justify-content: center !important; gap: 8px !important; font-weight: 600; background: #fff !important; color: #0f1a2e !important; transition: none; }
   .pc .casca > nav > [data-a="novo"]::after { content: "Anotar"; }
-  /* os atalhos embaixo dos botões */
-  #atalhos { position: fixed; left: 0; top: 292px; bottom: 0; width: var(--menu); z-index: 3; padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--linha); }
-  #atalhos::before { content: ""; flex: none; height: 1px; margin: 0 14px 10px; background: var(--linha); }
-  #atalhos button { flex: none; display: flex; align-items: center; gap: 14px; height: 42px; padding: 0 14px; border-radius: 12px; font-size: 15px; font-weight: 500; color: var(--fraco); text-align: left; }
-  #atalhos button.aqui { background: var(--tom-f); color: var(--tom); font-weight: 600; } #atalhos .conta { margin-top: auto; }
+  .pc #atalhos { position: fixed; left: 0; top: 336px; bottom: 0; width: var(--menu); z-index: 3; padding: 0 14px 14px; box-sizing: border-box; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; }
+  #atalhos::before { content: ""; flex: none; height: 1px; margin: 0 14px 12px; background: #ffffff24; }
+  #atalhos button { flex: none; display: flex; align-items: center; gap: 14px; height: 40px; padding: 0 14px; border-radius: 12px; font-size: 15px; font-weight: 500; color: var(--hs); text-align: left; transition: background .15s; }
+  #atalhos .conta { margin-top: auto; }
   #atalhos svg { flex: none; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   #atalhos span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pc #aviso { left: calc(var(--menu) + 10px); bottom: 26px; }
+
+  /* o mouse em cima */
+  .pc .toca:hover, .pc .item.menu:hover { filter: brightness(.965); } .pc [data-tema="escuro"] .toca:hover, .pc[data-tema="escuro"] .toca:hover { filter: brightness(1.12); }
+
   /* as janelas: no meio, com todos os cantos redondos */
   .pc #fundo { align-items: center; }
   .pc #folha { border-radius: 18px; max-width: 500px; max-height: min(94vh, 780px); transform: translateY(24px); opacity: 0; transition: transform .2s, opacity .2s; } .pc #fundo.on #folha { transform: none; opacity: 1; }
   .pc #folha .alca { visibility: hidden; height: 8px; }
-  .pc .casca > .folha { border: 0 !important; border-radius: 18px !important; max-width: 500px !important; bottom: 28px !important; box-shadow: 0 18px 60px rgba(6, 11, 24, .28); max-height: calc(100vh - 56px) !important; }
+  .pc .casca > .folha { border: 0 !important; border-radius: 18px !important; max-width: 500px !important; bottom: 28px !important; left: var(--menu) !important; box-shadow: 0 18px 60px rgba(6, 11, 24, .28); max-height: calc(100vh - 56px) !important; }
   .pc .casca > .folha[aria-label="Tudo"] { max-width: 720px !important; } .pc .casca > .folha[aria-label="Tudo"] div[style*="repeat(2"] { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
-  .pc .casca > .folha[aria-label="Sua semana"] { inset: 28px 0 !important; overflow: hidden !important; }
+  .pc .casca > .folha[aria-label="Sua semana"] { inset: 28px 0 28px var(--menu) !important; overflow: hidden !important; }
 }
-@media (min-width: 900px) and (max-height: 640px) { .pc .casca > nav { gap: 0; padding-top: 12px !important; } #atalhos { top: 262px; } #atalhos button { height: 36px; } }
-@media (max-width: 899px) { #atalhos { display: none; } .pc .casca { padding-bottom: 86px !important; } }
+@media (min-width: 900px) and (max-width: 1180px) {
+  .pc .casca > div.chega:not(.velho), .pc .duo, .pc #horas, .pc [aria-label="Feriados"], .pc [aria-label="Lista do extrato"] > div:last-child { grid-template-columns: minmax(0, 1fr); }
+  .pc .ex1, .pc .ex2, .pc .ex3 { grid-column: 1 !important; grid-row: auto !important; margin-top: 0; }
+  .pc [aria-label="Resumo"], .pc [aria-label="Comparar"], .pc .casca > .velho.chega { columns: 1; }
+  .pc .me2 > div:first-child > h2:first-child { margin-top: 28px !important; }
+}
+@media (min-width: 900px) and (max-height: 640px) { .pc .casca > nav { gap: 0; padding-top: 58px !important; } .pc .casca > nav::before { top: 18px; } .pc .casca > nav > button { height: 38px !important; } .pc #atalhos { top: 282px; } #atalhos button { height: 34px; } }
 
 /* a tela de entrar */
 #entrada { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; background: var(--papel); color: var(--tinta); overflow: auto; }
