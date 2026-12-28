@@ -1,10 +1,10 @@
 "use strict";
-/* Gráficos, em que tocar em um pedaço filtra os outros; Limites, com um controle para cada categoria; Simular o futuro; e Desejos.
+/* Gráficos, em que tocar em um pedaço filtra os outros; Limites, com um controle para cada categoria; Simular o futuro; Desejos; e Preços e juros.
    Carrega depois de app.js e usa as funções dele. No PC, a tabela de pc/mesa.js entra no lugar do Extrato. */
 (() => {
-  Object.assign(NOMES_T, { graficos: "Gráficos", limites: "Limites", futuro: "Simular o futuro", desejos: "Desejos" });
-  Object.assign(DA_BARRA, { graficos: "dinheiro", limites: "dinheiro", futuro: "metas", desejos: "metas" });
-  DENTRO.push("graficos", "limites", "futuro", "desejos");
+  Object.assign(NOMES_T, { graficos: "Gráficos", limites: "Limites", futuro: "Simular o futuro", desejos: "Desejos", precos: "Preços e juros" });
+  Object.assign(DA_BARRA, { graficos: "dinheiro", limites: "dinheiro", futuro: "metas", desejos: "metas", precos: "dinheiro" });
+  DENTRO.push("graficos", "limites", "futuro", "desejos", "precos");
   const semacento = C.simples, num0 = v => (D.ui.oculto ? "••••" : Math.round(v).toLocaleString("pt-BR"));
   const DS = [1, 2, 3, 4, 5, 6, 0]; // a semana começa na segunda, como a folha
   let G = { per: "", cat: "", dia: null, nome: "" };
@@ -117,11 +117,41 @@
     return { v: soma(D.desejos, x => x.valor), rotulo: "Tudo que está na lista", resumo: !l.length ? "Nada por enquanto" : `${plural(l.length, "coisa", "coisas")}. ${n ? `${plural(n, "cabe", "cabem")} no que está livre hoje` : "Nenhuma cabe hoje"}`, temCorpo: true,
       corpo: `${l.length ? `<div class="gradD">${l.map(({ x, r }) => {
         const [c, t, s1] = dizD(r), dias = diasEntre(x.data, hoje());
-        return `<article class="desejo"><button type="button" class="desN" data-a="editDesejo" data-id="${esc(x.id)}" aria-label="Mudar ${esc(x.nome)}"><span><b>${esc(x.nome)}</b><small>${dias ? `na lista há ${plural(dias, "dia", "dias")}` : "entrou hoje"}</small></span><b>${R(x.valor)}</b></button>
+        return `<article class="desejo"><button type="button" class="desN" data-a="editDesejo" data-id="${esc(x.id)}" aria-label="Mudar ${esc(x.nome)}"><span><b>${esc(x.nome)}</b><small>${x.fipe ? (x.fipe.antes ? `${x.fipe.antes === x.valor ? "Mesmo preço" : `${x.fipe.antes > x.valor ? "Caiu" : "Subiu"} ${R(Math.abs(cent(x.valor - x.fipe.antes)))}`} desde ${esc(x.fipe.refAntes.replace(/ de \d{4}$/, "") || "antes")}` : `Tabela FIPE de ${esc(x.fipe.ref)}`) : dias ? `na lista há ${plural(dias, "dia", "dias")}` : "entrou hoje"}</small></span><b>${R(x.valor)}</b></button>
           <p class="desV ${c}">${ico(c === "sim" ? "check" : c === "quase" ? "info" : "contagem")}<span><b>${t}</b>${r.cabe ? `Sobram ${R(cent(r.folga - x.valor))} livres depois` : s1}${r.metas.length ? `. ${r.metas.length > 1 ? `${r.metas.length} metas atrasam` : `${esc(nomeMeta(acha(D.metas, r.metas[0].id)))} atrasa`}` : ""}</span></p>
           <div><button type="button" class="bot leve peq" data-a="verDesejo" data-id="${esc(x.id)}">Ver melhor</button><button type="button" class="bot peq" data-a="compreiDesejo" data-id="${esc(x.id)}">Comprei</button></div></article>`; }).join("")}</div>` : `<div class="vazio"><b>O que você quer comprar?</b><p>Anote o preço. O app diz em que dia cabe no seu dinheiro, e você decide com calma.</p></div>`}
-        <button type="button" class="bot ${l.length ? "leve" : ""} larg novoD" data-a="novoDesejo">${ico("mais")}Pôr um desejo</button>${l.length ? '<p class="nota">Cada um é visto sozinho, com o que está anotado hoje. Nada é descontado.</p>' : ""}` };
+        <button type="button" class="bot ${l.length ? "leve" : ""} larg novoD" data-a="novoDesejo">${ico("mais")}Pôr um desejo</button>${window.Android && window.Android.lerFipe ? `<button type="button" class="bot leve larg novoD" data-a="fipe">${ico("carro")}Preço de carro ou moto</button>` : ""}${l.length ? '<p class="nota">Cada um é visto sozinho, com o que está anotado hoje. Nada é descontado.</p>' : ""}` };
   };
+
+  /* ---------- preços e juros ---------- */
+  const PRECOS = [["comida", "Comida", "Mercado e comer fora"], ["casa", "Casa", "Aluguel, luz, gás e água"], ["transporte", "Transporte", "Gasolina, passagem e conserto"], ["saude", "Saúde", "Farmácia, plano e higiene"], ["roupa", "Compras", "Roupa e calçado"], ["pessoal", "Lazer", "Lazer e serviços"]];
+  let pMeses = "12", pTempo = 6, pAum = null;
+  const quantoP = k => { const s = C.precosDe(D)[k], u = s.length ? s[s.length - 1][0] : ""; return pMeses === "ano" ? C.subiu(s, +u.slice(5), u) : C.subiu(s, +pMeses); };
+  const sinalP = v => (v > 0 ? "+" : v < 0 ? "−" : "") + pc(Math.abs(v * 100), 1);
+  /** Mil reais devendo por n meses. No cartão, o rotativo vale só no primeiro mês, e a lei não deixa os juros passarem do valor da dívida. */
+  const DIVIDAS = [["Cartão, sem pagar a fatura", n => Math.min(2000, 1000 * (1 + ultimoDe("rotativo") / 100) * Math.pow(1 + ultimoDe("parcelado") / 100, n - 1)), () => `${pc(ultimoDe("rotativo"), 1)} no 1º mês`], ["Cheque especial", n => 1000 * Math.pow(1 + ultimoDe("cheque") / 100, n), () => `${pc(ultimoDe("cheque"), 1)} ao mês`], ["Empréstimo pessoal", n => 1000 * Math.pow(1 + ultimoDe("credito") / 100, n), () => `${pc(ultimoDe("credito"), 1)} ao mês`]];
+  function saidaAum() {
+    const b = D.sal.bruto, i = C.subiu(C.precosDe(D).inpc, 12), novo = cent(b * (1 + pAum / 100)), m = somaMes(mesHoje(), 1), liq = v => C.salario({ ...D.sal, bruto: v }, m, C.mesNovo(), C.tabelaDe(D, +m.slice(0, 4))).liquido, mais = cent(liq(novo) - liq(b)), real = (1 + pAum / 100) / (1 + i.v) - 1, dia = C.horaEm({ ...D.sal, bruto: novo }, m + "-01");
+    return `<div class="pesoC"><p><span>Salário bruto</span><b>${R(novo)}</b></p><p><span>Limpo a mais</span><b>${R(mais)}</b></p><p><span>Hora a 100%</span><b>${R(cent(dia * 2))}</b></p></div><p class="fraseG">${Math.abs(real) < 0.001 ? "Empata com a inflação: compra o mesmo que há um ano." : real < 0 ? `<b class="menos-v">Perde da inflação.</b> Para comprar o mesmo que há um ano, faltam ${R(cent(b * (1 + i.v) - novo))} por mês.` : `<b class="mais-v">Ganha da inflação.</b> São ${R(cent(novo - b * (1 + i.v)))} por mês a mais do que só empatar.`}</p>`;
+  }
+  casca.v_precos = () => {
+    const P = C.precosDe(D), tudo = C.subiu(P.ipca, 12), ate = P.ipca[P.ipca.length - 1][0], l = PRECOS.map(([k, cat, sub]) => ({ k, cat, sub, x: quantoP(k), md: media(cat) })).filter(y => y.x).sort((a, b) => b.x.v - a.x.v), g = quantoP("ipca"), max = Math.max(0.001, Math.abs(g ? g.v : 0), ...l.map(y => Math.abs(y.x.v))), i = C.subiu(P.inpc, 12);
+    if (pAum == null) pAum = i ? Math.round(i.v * 200) / 2 : 5;
+    const pesa = l.filter(y => y.md >= 20).map(y => ({ ...y, r: cent(y.md - y.md / (1 + y.x.v)) })), total1 = soma(pesa, y => y.r), T = [["12", "12 meses"], ["ano", "Este ano"], ["1", "Último mês"]], dv = DIVIDAS.map(([n, f, t]) => ({ n, v: cent(f(pTempo)), t: t() })), cdb = C.rende(1000, pTempo, taxasHoje()).cdi, md = Math.max(...dv.map(x => x.v));
+    const barra = (ic, nome, sub, v) => `<div class="barraG precoG ${v < 0 ? "cai" : ""}">${ic}<span><span>${nome}<b>${sinalP(v)}</b></span><small>${sub}</small><i style="width:${Math.max(1, Math.abs(v) / max * 100)}%"></i></span></div>`;
+    return { v: tudo ? cent(100 * (1 + tudo.v)) : 100, rotulo: "O que custava R$\u00a0100 há um ano", resumo: tudo ? `Os preços subiram ${pc(tudo.v * 100, 1)} em 12 meses` : "Sem os dados do ano", temCorpo: true,
+      corpo: `<div class="barG"><div class="segG trilho" role="group" aria-label="Período">${T.map(([v, t]) => `<button type="button" data-a="pPer" data-id="${v}" aria-pressed="${v === pMeses}">${t}</button>`).join("")}</div></div>
+      <div class="gradG"><section class="blocoG"><div class="topoG"><h2>Quanto cada coisa subiu</h2><p class="nota">Média do Brasil, até ${nomeMes(ate)}</p></div>${g ? barra(`<span class="ic">${ico("resumo")}</span>`, "Todos os preços", "A inflação oficial (IPCA)", g.v) : ""}${l.map(y => barra(icCat(y.cat), y.cat, y.sub, y.x.v)).join("")}</section>
+      ${pesa.length ? `<section class="blocoG"><div class="topoG"><h2>Nos seus gastos</h2><p class="nota">Pela sua média do mês</p></div>${pesa.map(y => `<div class="linA"><span><b>${y.cat}</b><small>${R(cent(y.md))} por mês</small></span><b class="${y.r > 0 ? "menos-v" : "mais-v"}">${Math.abs(y.r) < 0.01 ? "igual" : `${y.r > 0 ? "+" : "−"} ${R(Math.abs(y.r))}`}</b></div>`).join("")}<p class="fraseG">${total1 > 0 ? `Dos seus gastos de hoje, perto de <b>${R(total1)} por mês</b> são só aumento de preço.` : "No período, os preços quase não pesaram nos seus gastos."}</p></section>` : ""}
+      ${D.sal.bruto && i ? `<section class="blocoG"><div class="topoG"><h2>E se o salário subir?</h2><p class="nota">Inflação do reajuste (INPC): ${pc(i.v * 100, 1)}</p></div><label class="desl"><span class="rotA">Aumento de <b data-av>${pc(pAum, 1)}</b></span><input type="range" min="0" max="20" step="0.5" value="${pAum}" data-aum style="--p:${pAum * 5}%" aria-label="Aumento do salário"></label><div id="saiA">${saidaAum()}</div></section>` : ""}
+      <section class="blocoG"><div class="topoG"><h2>Quanto cresce uma dívida</h2><p class="nota">Para cada R$\u00a01.000</p></div><div class="segG trilho" role="group" aria-label="Por quanto tempo">${[1, 3, 6, 12].map(n => `<button type="button" data-a="pTempo" data-id="${n}" aria-pressed="${n === pTempo}">${n === 12 ? "1 ano" : plural(n, "mês", "meses")}</button>`).join("")}</div><div class="divG">${dv.map(x => `<div class="barraG cresce"><span><span>${x.n}<b>${R(x.v)}</b></span><small>${x.t}</small><i style="width:${x.v / md * 100}%"></i></span></div>`).join("")}<div class="barraG guarda"><span><span>Guardado no CDB<b>${R(cent(1000 + cdb))}</b></span><small>Já sem o imposto</small><i style="width:${(1000 + cdb) / md * 100}%"></i></span></div></div><p class="nota">Juros médios do Brasil. No cartão, a lei não deixa os juros passarem do valor da dívida. O seu banco pode cobrar mais ou menos.</p></section></div>
+      <p class="nota fonteP">IBGE e Banco Central. O app lê sozinho quando sai um número novo.</p>` };
+  };
+  document.addEventListener("input", e => {
+    if (e.target.dataset.aum === undefined) return;
+    pAum = +e.target.value; e.target.style.setProperty("--p", pAum * 5 + "%"); $("[data-av]").textContent = pc(pAum, 1); $("#saiA").innerHTML = saidaAum();
+  });
+  Object.assign(A, { pPer(v) { pMeses = v; toque(); desenha(); }, pTempo(n) { pTempo = +n; toque(); desenha(); } });
 
   /* ---------- simular o futuro ---------- */
   const ANO = 365, PASSO = 5; // um ponto a cada cinco dias

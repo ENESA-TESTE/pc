@@ -208,8 +208,8 @@
   };
 
   /* ---------- as teclas ---------- */
-  const TELAS_N = ["inicio", "dinheiro", "metas", "salario", "agenda", "graficos", "limites", "tabela", "contas"];
-  const TECLAS = [["N", "Anotar um gasto"], ["R", "Anotar um recebimento"], ["/", "Procurar, perguntar ou anotar"], ["1 a 9", "Abrir as telas do menu, na ordem"], ["T", "Abrir a tabela"], ["Ctrl + Z", "Desfazer. Ctrl + Y refaz"], ["← →", "Mês ou ano anterior e próximo"], ["E", "Esconder ou mostrar os valores"], ["Esc", "Fechar a janela ou voltar"], ["?", "Ver esta lista"]];
+  const TELAS_N = ["inicio", "dinheiro", "metas", "salario", "agentes", "agenda", "graficos", "limites", "tabela", "contas"];
+  const TECLAS = [["N", "Anotar um gasto"], ["R", "Anotar um recebimento"], ["/", "Procurar, perguntar ou anotar"], ["1 a 9 e 0", "Abrir as telas do menu, na ordem"], ["T", "Abrir a tabela"], ["Ctrl + Z", "Desfazer. Ctrl + Y refaz"], ["← →", "Mês ou ano anterior e próximo"], ["E", "Esconder ou mostrar os valores"], ["Esc", "Fechar a janela ou voltar"], ["?", "Ver esta lista"]];
   A.teclas = () => folha({ titulo: "Teclas de atalho", ok: "Entendi", corpo: `<div class="teclado">${TECLAS.map(([k, t]) => `<div class="lin"><span>${t}</span><kbd>${k}</kbd></div>`).join("")}</div><p class="nota">Na Tabela, clique em um valor, nome ou data para mudar ali mesmo. Enter guarda, Esc desiste e Tab vai para o próximo. Com Shift, você escolhe várias linhas de uma vez.</p>`, acao: () => {} });
   document.addEventListener("keydown", e => {
     if (e.defaultPrevented || e.altKey || e.metaKey || F || casca.state.folha || $("#tranca, #entrada, #paleta, #menuD") || e.target.matches("input, textarea, select")) return;
@@ -222,7 +222,7 @@
     else if (k === "r") f = A.novoReceb;
     else if (k === "e") f = A.olho;
     else if (k === "?") f = A.teclas;
-    else if (/^[1-9]$/.test(k)) f = () => { const t = TELAS_N[k - 1]; if (t === "agenda") A.agenda(); else if (t === "tabela") A.verTabela(); else A.ir(t); };
+    else if (/^\d$/.test(k)) f = () => { const t = TELAS_N[(+k || 10) - 1]; if (t === "agenda") A.agenda(); else if (t === "tabela") A.verTabela(); else A.ir(t); };
     else if ((k === "ArrowLeft" || k === "ArrowRight") && !e.target.closest(".graf, [role=group], [role=slider]")) { const b = $$("#app header ~ * button, #app button").find(x => (k === "ArrowLeft" ? /^(Mês|Ano) anterior$/ : /^Próximo (mês|ano)$/).test(x.getAttribute("aria-label") || "") && x.offsetParent); f = b && (() => b.click()); }
     if (f) { e.preventDefault(); f(); }
   });

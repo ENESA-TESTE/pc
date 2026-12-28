@@ -3,7 +3,7 @@
    Este arquivo faz no navegador o que MainActivity.java faz lá: guarda os dados, lê o banco, fala, tranca e salva arquivos.
    O que usa a internet: a leitura do banco (Pluggy), as taxas (Banco Central) e, no PC, a conta (pc/conta-web.js). */
 (() => {
-  const VERSAO = "7.3", PLUGGY = "https://api.pluggy.ai", BC = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.";
+  const VERSAO = "8.0", PLUGGY = "https://api.pluggy.ai", BC = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.";
   const PC = document.documentElement.classList.contains("pc"), MARCA = PC ? "mdpc." : "md."; // cada um guarda no seu lugar
   const el = (s, r = document) => r.querySelector(s);
   const instalado = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
@@ -78,7 +78,7 @@
       acesso = ""; // venceu antes da hora: pega outra e tenta mais uma vez
     }
   }
-  const SERIES = [432, 4389, 195, 1, 21619], DIA = /^\d\d\/\d\d\/\d{4}$/;
+  const SERIES = [432, 4389, 195, 1, 21619], FIPE = /^(cars|motorcycles)\/brands(\/\d{1,6}\/models(\/\d{1,8}\/years(\/\d{1,6}-\d{1,2})?)?)?$/, DIA = /^\d\d\/\d\d\/\d{4}$/;
   const responde = (n, p) => p.then(r => bancoVolta(n, r[0], r[1]), () => bancoVolta(n, "rede", ""));
 
   /* ---------- senha de 4 números ---------- */
@@ -183,7 +183,8 @@
     guardarBanco(t) { chaves = JSON.parse(t); acesso = ""; local.por("banco", "1"); guardaChaves(t).catch(() => {}); return true; },
     esquecerBanco() { chaves = null; acesso = ""; local.por("banco", null); reserva.por("chaves", null); },
     lerBanco(n, caminho) { vez = vez.then(() => responde(n, lerPluggy(caminho))); },
-    lerMercado(n, cod, de, ate) { responde(n, SERIES.includes(cod) && DIA.test(de) && DIA.test(ate) ? pedir(`${BC}${cod}/dados?formato=json&dataInicial=${de}&dataFinal=${ate}`) : Promise.resolve(["400", ""])); },
+    lerMercado(n, cod, de, ate) { responde(n, (SERIES.includes(cod) || Object.values(window.Contas.MENSAIS).includes(cod)) && DIA.test(de) && DIA.test(ate) ? pedir(`${BC}${cod}/dados?formato=json&dataInicial=${de}&dataFinal=${ate}`) : Promise.resolve(["400", ""])); },
+    lerFipe(n, c) { responde(n, !FIPE.test(c) ? Promise.resolve(["400", ""]) : pedir("https://fipe.parallelum.com.br/api/v2/" + c).then(r => (r[0] === "200" ? r : pedir("https://fipe.api.br/api/v2/" + c)))); },
     abrirSite(s) { const u = { carteira: "https://passport.pluggy.ai/connections", api: "https://passport.pluggy.ai/acesso-api" }[s]; if (u) window.open(u, "_blank", "noopener"); },
     compartilhar(t) { if (navigator.share) navigator.share({ text: t }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => avisa("Texto copiado"), () => avisa("Não deu para copiar")); },
     salvarArquivo(nome, tipo, t) { entrega(nome, tipo, t); },
@@ -268,7 +269,7 @@
     else if (travado() && !trocouAgora) await destranca();
     vigia();
     acompanhaTeclado();
-    for (const f of ["contas", "motor", "arte", "modelo", "telas", "conta", "app", "graficos"]) await carrega(f + ".js");
+    for (const f of ["contas", "motor", "arte", "modelo", "telas", "conta", "app", "graficos", "agentes"]) await carrega(f + ".js");
     if (PC) { for (const f of ["mesa", "agenda", "rapido"]) await carrega(f + ".js"); Entrada.atalhos(); }
   })().catch(() => { document.body.insertAdjacentHTML("beforeend", '<p class="caixa" style="margin:80px 20px">Não deu para abrir. Feche o app e abra de novo, com internet.</p>'); });
 })();

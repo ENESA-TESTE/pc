@@ -101,6 +101,7 @@ const TRACOS = {
   som: '<path d="M4.3 9.6v4.8h3.3l4.4 3.7V5.9L7.6 9.6zM15.4 9.2a4.1 4.1 0 0 1 0 5.6M18 6.6a7.8 7.8 0 0 1 0 10.8"/>',
   parar: '<rect x="7" y="7" width="10" height="10" rx="2.2"/>',
   enviar: '<path d="M20.2 3.8 3.9 11l6.5 2.6L13 20zM10.4 13.6l9.8-9.8"/>',
+  agentes: '<circle cx="12" cy="12" r="3.300"/><path stroke-width="3.200" d="M12 4.100v.01M18.840 8.050v.01M18.840 15.950v.01M12 19.900v.01M5.160 15.950v.01M5.160 8.050v.01"/>',
   conversa: '<path d="M6 4.8h12a1.8 1.8 0 0 1 1.8 1.8v8a1.8 1.8 0 0 1-1.8 1.8h-6.3l-4.2 3.4v-3.4H6a1.8 1.8 0 0 1-1.8-1.8v-8A1.8 1.8 0 0 1 6 4.8zM8.3 10.6v.01M12 10.6v.01M15.7 10.6v.01"/>',
   calendario: '<rect x="4" y="5.4" width="16" height="14.4" rx="3"/><path d="M4 10.2h16M8.2 3.4v4M15.8 3.4v4M8.2 13.6v.01M12 13.6v.01M15.8 13.6v.01M8.2 16.7v.01M12 16.7v.01"/>',
   bandeira: '<path d="M6.5 20.5V4.5M6.5 5.3c3.6-1.9 6.4 1.6 10.8-.3v8c-4.4 1.9-7.2-1.6-10.8.3"/>',
@@ -136,7 +137,9 @@ function abrirDados() {
 }
 let D = abrirDados();
 C.usaCats(D.cats);
+let nSalvou = 0, agN = 0; // agN: quantas coisas os agentes acharam, na bolinha da barra de baixo
 function salvar() {
+  nSalvou++;
   guardaAqui();
   contaDepois();
 }
@@ -147,10 +150,13 @@ function guardaAqui() {
   agendar();
 }
 let agendado = "", noWidget = "";
-function agendar() {
+let agPronto = [], agEspera = 0;
+/** Marca os avisos. O relatório dos agentes é refeito um pouco depois, para o toque não esperar por ele. */
+function agendar(jaRefez) {
   if (!nat) return;
+  if (!jaRefez) { clearTimeout(agEspera); agEspera = setTimeout(() => { try { const l = C.avisosDosAgentes(D, hoje()), mudou = JSON.stringify(l) !== JSON.stringify(agPronto); agPronto = l; if (mudou) agendar(true); } catch (e) { /* sem o relatório */ } }, 500); }
   try {
-    const t = JSON.stringify(C.avisos(D, hoje(), horaAgora()));
+    const t = JSON.stringify(C.avisos(D, hoje(), horaAgora(), agPronto));
     if (t !== agendado) nat.agendar(t);
     agendado = t;
   } catch (e) { /* sem avisos */ }
@@ -193,7 +199,7 @@ const nomeMeta = m => (D.ui.oculto && m.segredo ? "Meta surpresa" : m.nome);
 /** Data de quando a meta fica pronta: com dia se for logo, só o mês se demorar. */
 const quandoFica = d => (diasEntre(hoje(), d) < 300 ? diaMes(d) : nomeMes(d.slice(0, 7)));
 const prontaEm = d => (d <= hoje() ? "dá para completar hoje" : "pronta em " + quandoFica(d));
-const tabela = () => D.tabela || C.TABELA;
+const tabela = () => C.tabelaDe(D);
 const dadosMes = m => D.sal.meses[m] || C.mesNovo();
 const garante = m => (D.sal.meses[m] = D.sal.meses[m] || C.mesNovo());
 const conta = f => C.folha(D, f); // f é o mês da folha
@@ -226,8 +232,24 @@ function autoLancar() {
   if (D.sal.autoAte >= agora && !lanca13) return;
   const feito = () => { if (D.sal.autoAte < agora) D.sal.autoAte = agora; };
   if (!meses.length && !lanca13) { feito(); salvar(); return; }
-  muda(() => { meses.forEach(lancarMes); if (lanca13) { lancar13(ano); D.sal.auto13 = ano; } feito(); }, "Lancei " + [meses.length ? "o salário de " + meses.map(mesDe).join(" e ") : "", lanca13 ? "o 13º" : ""].filter(Boolean).join(" e "));
+  muda(() => { meses.forEach(lancarMes); if (lanca13) { lancar13(ano); D.sal.auto13 = ano; } feito(); feitoPor("salario", "Lancei " + [meses.length ? "o salário de " + meses.map(mesDe).join(" e ") : "", lanca13 ? "o 13º" : ""].filter(Boolean).join(" e ")); }, "Lancei " + [meses.length ? "o salário de " + meses.map(mesDe).join(" e ") : "", lanca13 ? "o 13º" : ""].filter(Boolean).join(" e "));
 }
+/** Contas em débito automático: no vencimento, o app anota o pagamento. */
+function autoPagar() {
+  const l = C.debitos(D, hoje());
+  if (!l.length) return;
+  l.forEach(g => { D.gastos.push(g); feitoPor("contas", `${g.nome}: pagamento anotado no débito automático`, g.data); });
+  salvar();
+  avisa(l.length === 1 ? `${l[0].nome} anotada no débito automático` : `${l.length} contas anotadas no débito automático`, [["Ver", () => A.ir("contas")], [l.length === 1 ? "Não paguei" : "Desfazer", () => { l.forEach(g => tiraGasto(g.id)); salvar(); desenha(); }]]);
+}
+/** Tira um gasto. Se ele veio do débito automático, o app não anota de novo neste mês. */
+function tiraGasto(id) {
+  const g = acha(D.gastos, id), c = g && /^au-/.test(g.id) && acha(D.contas, g.conta);
+  if (c) c.pulou = g.cm;
+  if (g) D.gastos.splice(D.gastos.indexOf(g), 1);
+}
+/** O que os agentes fizeram, para a pessoa ver depois. Fica só neste aparelho. */
+function feitoPor(ag, t, d = hoje()) { D.ui.feitos = [{ d, ag, t }, ...D.ui.feitos].slice(0, 30); }
 /* ---------- 13º nos recebimentos ---------- */
 const partes13 = ano => { const x = C.decimo(D, ano); return [[1, "13º (1ª parte)", x.data1, x.parte1], [2, "13º (2ª parte)", x.data2, x.parte2]].filter(p => p[3] > 0); };
 const situacao13 = ano => situacaoDe(partes13(ano).map(([k, , data, prev]) => ["13-" + ano + "-" + k, data, prev]));
@@ -334,6 +356,7 @@ function passosDeAgora() {
   const ex = C.faltaMarcar(D, h, horaAgora()), fx = ex && C.feriados(+ex.slice(0, 4))[ex];
   if (ex) p("ponto", `Trabalhou ${ex === h ? "hoje" : "ontem"}, ${fx ? "no feriado" : "domingo"}?`, `São ${fmtHoras(D.sal.jornada[dataDe(ex).getDay()])} horas a 100%`, "Marcar", "trabalhei", ex, ["Não", "naoTrabalhei"]);
   D.deve.filter(x => x.volta && x.volta <= h && C.devem(x) > 0).slice(0, 2).forEach(x => p("pessoas", `${x.nome} já pagou?`, `${R(C.devem(x))}, combinou ${x.volta === h ? "hoje" : "em " + diaMes(x.volta)}`, "Já pagou", "pagou", x.id, ["Lembrar", "lembrar"]));
+  if (D.sal.bruto && C.divisorEm(D.sal, h) < D.sal.divisor && !D.ui.leiVista && h < "2027-03-01") p("ponto", "A sua hora extra vale mais", `A 100%, foi de ${R(cent(D.sal.bruto / D.sal.divisor * 2))} para ${R(cent(C.horaEm(D.sal, h) * 2))}`, "Entender", "verLei", "", ["Fechar", "leiOk"]);
   const vence = [mesHoje(), somaMes(mesHoje(), 1)].flatMap(x => C.contasDe(D, x)).filter(c => !c.gasto && diasEntre(h, c.data) <= 5).slice(0, 4), perto = c => diasEntre(h, c.data) <= 1;
   const paga = c => p("recibo", c.nome, `${R(c.valor)}, ${c.data < h ? "venceu" : "vence"} ${quando(c.data)}`, "Paguei", "pagar", `${c.id}@${c.mes}`);
   vence.filter(perto).forEach(paga);
@@ -436,7 +459,7 @@ function corpoDireitos() {
 function corpoAjustes() {
   const a = D.avisos, trava = nat && nat.temTrava();
   const l = (n, t, d, on) => `<label class="liga"><span><b style="font-weight:500">${t}</b><small>${d}</small></span><input type="checkbox" role="switch" data-aj="${n}" ${on ? "checked" : ""}></label>`;
-  const prox = C.avisos(D, hoje(), horaAgora())[0];
+  const prox = C.avisos(D, hoje(), horaAgora(), agPronto)[0];
   const cp = copiaDoCelular(), qd = cp.quando ? new Date(cp.quando) : null, nv = copiaNaNuvem();
   return `<section class="cartao" style="padding-top:8px;padding-bottom:8px">${temConta() ? menu("pessoas", cta.dentro ? "Minha conta" : "Usar também no PC", contaDiz(), "conta") : ""}${menu("livro", "Como usar", "Tudo que o app faz, com um botão para abrir", "ir", "guia")}</section>${IPHONE && !(nat && nat.porAzulejo) ? "" : `<section class="cartao"><div class="topo"><h2>Na tela do celular</h2></div>`}${IPHONE ? "" : menu("telinha", "Dinheiro livre na tela do celular", "Com o próximo dinheiro e os botões de gasto", "porWidget", "livre") + menu("alvo", "Metas na tela do celular", "Com o próximo dia de guardar e a próxima data", "porWidget", "metas")}${nat && nat.porAzulejo ? menu("mais", "Botão no painel do celular", "Puxe a tela de cima para baixo e anote um gasto", "porAzulejo") : ""}${IPHONE && !(nat && nat.porAzulejo) ? "" : "</section>"}
   <section class="cartao"><div class="topo"><h2>${SOIP ? "Avisos no Calendário" : "Avisos"}</h2></div>${SOIP ? `<p class="nota" style="margin-bottom:6px">O iPhone não deixa este app mandar notificação. Então ele põe os dias no seu Calendário, com alarme. Escolha o que vai:</p>` : ""}${nat && !podeAvisar() ? `<div class="alerta">As notificações estão bloqueadas no celular. <button data-a="ligarAvisos">Permitir</button></div>` : ""}
@@ -446,13 +469,14 @@ function corpoAjustes() {
     ${D.contas.length ? l("contas", "Contas fixas", `No vencimento, às ${a.horaR}${SOIP ? "" : ", e no dia seguinte"}`, a.contas) : ""}
     ${D.datas.length ? l("datas", "Datas marcadas", "Uma semana antes e no dia", a.datas) : ""}
     ${SOIP ? "" : l("dia", "Lembrar de anotar", "No fim do dia, se nada foi anotado", a.dia)}${a.dia && !SOIP ? `<label class="hora"><span>Horário</span><input type="time" data-aj="horaD" value="${a.horaD}"></label>` : ""}
+    ${SOIP ? "" : menu("agentes", "Relatório dos agentes", ["Desligado", "Toda segunda, às " + a.horaR][a.agentes] || "Todo dia, às " + a.horaR, "ir", "agentes")}
     ${l("semana", "Resumo da semana", `Todo domingo, às ${a.horaG}`, a.semana)}
     ${l("mes", "Resumo do mês", "Todo dia 1º, quando o mês fecha", a.mes)}
     ${D.sal.bruto && !SOIP ? l("extra", "Trabalhou hoje?", "No domingo e no feriado, para marcar as horas", a.extra) : ""}
     ${D.deve.length ? l("deve", "Quem me deve", SOIP ? "No dia combinado" : "No dia combinado e dois dias depois", a.deve) : ""}
     ${SOIP ? `<button class="bot leve larg" data-a="noCalendario" style="margin-top:14px">${ico("calendario")}Colocar no Calendário</button><p class="nota" style="margin-top:10px">${D.ui.calEm > "1" ? `Você colocou em ${diaMes(D.ui.calEm)}. ` : ""}Quando mudar alguma data, coloque de novo.</p>` : prox ? `<p class="nota" style="margin-top:12px">Próximo aviso: ${curto(prox.data)} às ${prox.hora}.${PC ? " Quem avisa é o celular." : ""}</p>` : ""}</section>
   <section class="cartao"><div class="topo"><h2>Voz e segurança</h2></div>${podeFalar() ? l("falar", "Responder falando", "Quando você pergunta pela voz", D.ui.falar) : ""}${IPHONE ? l("trava", "Pedir senha ao abrir", PC ? "A do Windows, ou uma de 4 números" : "Uma senha de 4 números, só deste app", trava) : l("trava", "Pedir a senha do celular", nat ? "Digital, rosto ou PIN ao abrir o app" : "Só funciona no app instalado", trava)}</section>
-  <section class="cartao" style="padding-top:8px;padding-bottom:8px">${menu("banco", "Banco", temBanco() ? `${esc(D.banco.nome)}, ${D.banco.ult ? "saldo de " : ""}${bancoQuando()}` : "Ligar pelo Open Finance", "banco")}${menu("limite", "Limite de gastos do mês", D.limite ? R(D.limite) : "Sem limite", "limite")}${menu("nota", "Meu salário e jornada", `${R(D.sal.bruto)} por ${D.sal.divisor} horas`, "cfgSalario")}${menu("tabela", "Tabela do INSS", "Limites de " + tabela().ano, "tabInss")}</section>
+  <section class="cartao" style="padding-top:8px;padding-bottom:8px">${menu("banco", "Banco", temBanco() ? `${esc(D.banco.nome)}, ${D.banco.ult ? "saldo de " : ""}${bancoQuando()}` : "Ligar pelo Open Finance", "banco")}${menu("limite", "Limite de gastos do mês", D.limite ? R(D.limite) : "Sem limite", "limite")}${menu("nota", "Meu salário e jornada", `${R(D.sal.bruto)} por ${C.divisorEm(D.sal, hoje())} horas`, "cfgSalario")}${menu("tabela", "Tabela do INSS", "Limites de " + tabela().ano, "tabInss")}</section>
   ${IPHONE ? "" : `<section class="cartao" style="padding-top:8px;padding-bottom:8px">${menu("baixar", versaoNova() ? `Versão ${versaoNova().nome} disponível` : "Procurar versão nova", nat ? "Esta é a " + esc(nat.versao()) : "Só funciona no app instalado", versaoNova() ? "atualizar" : "procurarVersao")}${l("sozinho", "Atualizar sozinho", "No Android 12 ou mais novo, com o app fechado", D.ui.sozinho)}</section>`}
   <section class="cartao" style="padding-top:8px;padding-bottom:8px">${nv.pode ? menu("nuvem", nuvemNome(nv), nuvemDiz(nv), "nuvem") : ""}${IPHONE ? "" : l("copiaAuto", "Cópia automática", !cp.pode ? (nat ? "Precisa do Android 10 ou mais novo" : "Só funciona no app instalado") : !cp.ligada ? "Um arquivo por dia, na pasta Meu Dinheiro" : qd ? `A última foi ${quando(iso(qd))}, às ${qd.toTimeString().slice(0, 5)}. Em Download, na pasta Meu Dinheiro` : "Em Download, na pasta Meu Dinheiro", cp.ligada)}${menu("copia", "Salvar cópia de segurança", IPHONE && D.ui.copiaEm > "1" ? `A última foi em ${diaMes(D.ui.copiaEm)}` : "Um arquivo com todos os seus dados", "exportar")}${menu("abrir", "Abrir cópia de segurança", "Troca os dados de agora pelos da cópia", "importar")}${menu("tabela", "Planilha do Excel", "Uma aba para cada assunto, com o resumo por mês", "planilha")}${menu("lixo", "Apagar tudo", "Começa do zero", "apagar")}</section>
   <p class="nota" style="text-align:center">Meu Dinheiro${nat ? " " + esc(nat.versao()) : ""}<br>Seus dados ficam ${dentroC() ? `neste ${PC ? "computador" : "celular"}, na sua conta${nv.ligada && nv.lugar !== "celular" ? " e na sua cópia do Drive" : ""}` : nv.ligada && nv.lugar !== "celular" ? "neste celular e na sua cópia do Drive" : "só neste " + (IPHONE ? "iPhone" : "celular")}.${IPHONE ? " O app se atualiza sozinho quando abre com internet, e também lê as taxas do Banco Central e o banco, se você ligar" : " A internet serve para trocar os dados com a sua conta e ler o banco, se você ligar, as taxas do Banco Central e a versão nova"}.</p>`;
@@ -462,6 +486,7 @@ function corpoAjustes() {
 let sobraV = D.ui.sobra || 600, tempo12 = 12, moedaQ = "dolar", lendoM = false;
 const TEMPOS = [[1, "1 mês"], [6, "6 meses"], [12, "1 ano"], [24, "2 anos"], [60, "5 anos"]];
 const taxasHoje = () => D.mercado || C.BASE;
+const ultimoDe = k => { const l = C.precosDe(D)[k]; return l.length ? l[l.length - 1][1] : 0; };
 const pc = (v, n = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: n }) + "%";
 /** Onde dá para deixar o dinheiro, do mais simples para o que pede mais atenção. O texto é informação: a escolha é da pessoa. */
 const LUGARES = {
@@ -488,7 +513,7 @@ async function lerMercado(insiste) {
   if (!nat || !nat.lerMercado || lendoM || (D.mercado && D.mercado.dia === hoje() && D.mercado.dolar.length && !insiste)) return;
   lendoM = true;
   if (tela === "sobra" && !F) desenha();
-  const br = d => d.slice(8) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4), novo = { ...C.BASE, ...D.mercado, dia: hoje() };
+  const br = d => d.slice(8) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4), novo = { ...C.BASE, ...D.mercado, dia: hoje() }, antes = { ...novo.precos };
   let leu = 0;
   const serie = async (cod, dias) => {
     const [s, corpo] = await pede(n => nat.lerMercado(n, cod, br(C.somaDias(hoje(), -dias)), br(hoje())));
@@ -503,9 +528,24 @@ async function lerMercado(insiste) {
     try { const l = await serie(cod, 365), v = l.map(x => x[1]), a = Math.min(...v), b = Math.max(...v), n = l.length - 1; novo[k] = l.filter((x, i) => i === 0 || (n - i) % 3 === 0 || x[1] === a || x[1] === b); } catch (e) { /* fica a de antes */ }
   };
   await Promise.all([ultima("selic", 432), ultima("cdi", 4389), ultima("poup", 195), cotacao("dolar", 1), cotacao("euro", 21619)]);
+  // os índices saem uma vez por mês: basta olhar a cada três dias, e todo dia no começo do ano, quando sai a tabela do INSS
+  const velho = !antes.em || antes.em > hoje() || diasEntre(antes.em, hoje()) >= (hoje().slice(5, 7) === "01" ? 1 : 3);
+  if (velho || insiste) {
+    let n = 0;
+    const mensal = async ([k, cod]) => {
+      try {
+        const [s, corpo] = await pede(x => nat.lerMercado(x, cod, br(C.somaDias(hoje(), -800)), br(hoje())));
+        if (s !== "200") return;
+        const l = JSON.parse(corpo).map(x => [x.data.slice(6) + "-" + x.data.slice(3, 5), +x.valor]).filter(x => /^\d{4}-\d\d$/.test(x[0]) && Number.isFinite(x[1])).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+        if (l.length) { antes[k] = l; n++; }
+      } catch (e) { /* fica o de antes */ }
+    }, fila = Object.entries(C.MENSAIS);
+    while (fila.length) await Promise.all(fila.splice(0, 4).map(mensal));
+    if (n) { leu++; if (n > 9) antes.em = hoje(); novo.precos = antes; }
+  }
   lendoM = false;
-  if (leu) { D.mercado = novo; salvar(); } else if (insiste) avisa("Sem internet agora. Tente de novo daqui a pouco.");
-  if (tela !== "sobra") return;
+  if (leu) { C.mudaRegra(D, () => { D.mercado = novo; }); salvar(); } else if (insiste) avisa("Sem internet agora. Tente de novo daqui a pouco.");
+  if (tela !== "sobra" && tela !== "precos") return;
   if (F) redesenhar = true; else desenha();
 }
 
@@ -635,6 +675,7 @@ function desenha(entrou) {
   novoId = null;
   cabe();
   animar();
+  if (window.Agentes) Agentes.conta();
   if (entrou === true) scrollTo(0, 0);
   else if (foco.a && !F && document.activeElement === document.body) { const b = $$(`[data-a="${foco.a}"]`).find(x => (x.dataset.id || "") === (foco.id || "")); if (b) b.focus({ preventScroll: true }); }
 }
@@ -879,10 +920,12 @@ function fCat(c, volta) {
 }
 /** Uma coisa que a pessoa quer comprar um dia. */
 function fDesejo(x, e = {}) {
+  const f1 = x && x.fipe;
   folha({
     titulo: x ? "Mudar o desejo" : "Pôr nos desejos", ok: "Salvar", foco: x ? "" : e.valor ? '[name="nome"]' : '[name="v"]',
     excluir: x && ["Tirar da lista", () => muda(() => { D.desejos = D.desejos.filter(y => y.id !== x.id); }, `${x.nome} saiu da lista`)],
-    corpo: grande("v", x ? x.valor : e.valor, "Preço") + campo("nome", "O que é", x ? x.nome : e.nome, 'maxlength="40" placeholder="Tênis, fone, videogame"') + (x ? "" : `<p class="nota">Fica guardado na lista, com o dia em que cabe no seu dinheiro. Nada é descontado.</p>`),
+    corpo: grande("v", x ? x.valor : e.valor, "Preço") + campo("nome", "O que é", x ? x.nome : e.nome, 'maxlength="40" placeholder="Tênis, fone, videogame"') + (x ? `${f1 ? `<p class="nota">Preço da tabela FIPE de ${esc(f1.ref)}. O app lê o novo sozinho, todo mês.</p>` : ""}<button type="button" class="bot leve peq larg" data-f="meta">${ico("alvo")}Juntar aos poucos: virar meta</button>` : `<p class="nota">Fica guardado na lista, com o dia em que cabe no seu dinheiro. Nada é descontado.</p>${nat && nat.lerFipe ? `<button type="button" class="bot leve peq larg" data-f="fipe">${ico("carro")}É um carro ou uma moto? Ver o preço</button>` : ""}`),
+    cliques: { fipe: () => fFipe(), meta: () => fMeta(null, { nome: x.nome, alvo: x.valor, desejo: x.id }) },
     acao: f => {
       const v = valor(f.v), nome = f.nome.trim();
       if (!v) return "Digite o preço.";
@@ -892,13 +935,75 @@ function fDesejo(x, e = {}) {
     }
   });
 }
+/* ---------- tabela FIPE ---------- */
+const FAMOSAS = /^(honda|yamaha|suzuki|bmw|shineray|royal enfield|fiat|vw - volkswagen|gm - chevrolet|toyota|hyundai|renault|jeep)$/i;
+const nomeMarca = n => n.replace(/^(VW|GM) - /, "").replace(/\b([A-ZÀ-Ú])([A-ZÀ-Ú]{3,})\b/g, (_, a, b) => a + b.toLowerCase());
+async function lerFipe(caminho) {
+  const [s, corpo] = await pede(n => nat.lerFipe(n, caminho));
+  if (s !== "200") throw new Error(s);
+  return JSON.parse(corpo);
+}
+/** Escolhe tipo, marca, modelo e ano, e mostra o preço da tabela. */
+function fFipe() {
+  let t = "motorcycles", b = null, m = null, y = null, marcas = [], modelos = [], anos = [], x = null, vez = 0, erro = "", todas = false;
+  const carrega = async (cam, por) => { const v = ++vez; erro = ""; pinta(true); try { const r = await lerFipe(cam); if (v !== vez) return; por(r); pinta(); } catch (e) { if (v !== vez) return; erro = e.message === "rede" ? "Sem internet agora." : "A tabela não respondeu."; pinta(); } };
+  const lista = q => { const p = C.simples(q || "").split(" ").filter(Boolean); return modelos.filter(z => p.every(w => C.simples(z.name).includes(w))); };
+  const modelosHtml = q => { const l = lista(q); return l.length ? l.slice(0, 12).map(z => `<button type="button" class="opFipe" data-f="mod" data-v="${esc(z.code)}">${esc(z.name)}</button>`).join("") + (l.length > 12 ? `<p class="nota">Mais ${l.length - 12}. Escreva mais um pedaço do nome.</p>` : "") : '<p class="nota">Nenhum com esse nome.</p>'; };
+  const passo = (nome, valor1, f) => `<button type="button" class="escFipe" data-f="${f}"><span>${nome}<b>${esc(valor1)}</b></span><em>Trocar</em></button>`;
+  function pinta(lendo) {
+    const el = $("#fipe"), espera = lendo ? '<p class="nota lendoF" role="status">Lendo a tabela…</p>' : erro ? `<p class="nota" role="status">${erro} <button type="button" class="link" data-f="denovo">Tentar de novo</button></p>` : "";
+    if (!el) return;
+    let h = fichas("tipo", [["motorcycles", "Moto"], ["cars", "Carro"]], t);
+    if (!b) { const f = marcas.filter(z => FAMOSAS.test(z.name)); h += espera || `<div><h3 class="sub">Marca</h3><div class="fichas">${(todas || !f.length ? marcas : f).map(z => `<button type="button" class="ficha" data-f="marca" data-v="${esc(z.code)}">${esc(nomeMarca(z.name))}</button>`).join("")}${todas || !f.length ? "" : '<button type="button" class="ficha" data-f="todas">Outra marca</button>'}</div></div>`; }
+    else if (!m) h += passo("Marca", nomeMarca(b.name), "voltaB") + (espera || campo("q", "Modelo", "", 'placeholder="Escreva um pedaço do nome" autocapitalize="off"') + `<div id="mods">${modelosHtml("")}</div>`);
+    else h += passo("Marca", nomeMarca(b.name), "voltaB") + passo("Modelo", m.name, "voltaM") + (anos.length ? `<div><h3 class="sub">Ano</h3>${fichas("ano", anos.slice(0, 40).map(z => [z.code, z.name.replace(/^32000/, "Zero km").replace(/ (Gasolina|Flex)$/, "")]), y ? y.code : "")}</div>` : "") + espera
+      + (x && !lendo ? `<div class="promessa"><span>Preço médio no Brasil</span><b>${R(x.v)}</b><span>Tabela FIPE de ${esc(x.ref)}</span></div>${emTrabalho(x.v)}` : "");
+    el.innerHTML = h;
+    $("#fok").style.display = x && !lendo ? "" : "none";
+  }
+  const lerMarcas = () => carrega(`${t}/brands`, r => { marcas = r; }), lerModelos = () => carrega(`${t}/brands/${b.code}/models`, r => { modelos = r; }), lerAnos = () => carrega(`${t}/brands/${b.code}/models/${m.code}/years`, r => { anos = r; });
+  const caminho = () => `${t}/brands/${b.code}/models/${m.code}/years/${y.code}`, lerPreco = () => carrega(caminho(), r => { const v = C.precoFipe(r.price); if (!v) throw new Error("vazio"); x = { v, ref: String(r.referenceMonth || "").trim(), ano: String(r.modelYear) }; });
+  folha({
+    titulo: "Preço de carro ou moto", ok: "Pôr nos desejos", corpo: '<div id="fipe" class="fipe"></div><p class="nota">É o preço médio de venda. O valor muda com o estado, os quilômetros e a cidade.</p>',
+    aoMudar: f => { const e = $("#mods"); if (e && f.q !== undefined) e.innerHTML = modelosHtml(f.q); },
+    cliques: {
+      tipo: v => { if (v === t) return; t = v; b = m = y = x = null; marcas = []; todas = false; lerMarcas(); }, todas: () => { todas = true; pinta(); },
+      marca: v => { b = marcas.find(z => z.code === v); modelos = []; lerModelos(); }, mod: v => { m = modelos.find(z => z.code === v); y = x = null; anos = []; lerAnos(); }, ano: v => { y = anos.find(z => z.code === v); x = null; lerPreco(); },
+      voltaB: () => { b = m = y = x = null; pinta(); }, voltaM: () => { m = y = x = null; pinta(); }, denovo: () => (y ? lerPreco() : m ? lerAnos() : b ? lerModelos() : lerMarcas())
+    },
+    acao: () => {
+      if (!x) return "Escolha o ano para ver o preço.";
+      const nome = `${nomeMarca(b.name)} ${m.name}`.replace(/\/.*$/, "").slice(0, 32).trim() + (x.ano === "32000" ? "" : ` ${x.ano}`);
+      muda(() => D.desejos.push({ id: nid(), nome, valor: x.v, data: hoje(), fipe: { id: caminho(), ref: x.ref, lido: hoje() } }), `${nome} está nos desejos`, tela === "desejos" ? [] : [["Ver", () => A.ir("desejos")]]);
+    }
+  });
+  lerMarcas();
+}
+/** A tabela muda uma vez por mês. O app lê de novo os que estão nos desejos e guarda o preço de antes, para mostrar a diferença. */
+async function fipeDoMes() {
+  if (!nat || !nat.lerFipe) return;
+  const mes = nomeMes(mesHoje()), l = D.desejos.filter(x => x.fipe && x.fipe.ref !== mes && x.fipe.lido !== hoje()).slice(0, 8);
+  let mudou = false;
+  for (const x of l) {
+    try {
+      const r = await lerFipe(x.fipe.id), v = C.precoFipe(r.price), ref = String(r.referenceMonth || "").trim(), y = acha(D.desejos, x.id);
+      if (!v || !y || !y.fipe) continue;
+      const f = { ...y.fipe, lido: hoje() };
+      if (ref && ref !== f.ref) { Object.assign(f, { antes: y.valor, refAntes: f.ref, ref }); y.valor = v; }
+      y.fipe = f; mudou = true;
+    } catch (e) { return; }
+  }
+  if (!mudou) return;
+  salvar();
+  if (tela === "desejos" || tela === "inicio") { if (F) redesenhar = true; else desenha(); }
+}
 /** Conta que se repete todo mês, como internet ou celular. */
 function fConta(c, e = {}) {
   folha({
     titulo: c ? "Editar conta fixa" : "Nova conta fixa", ok: "Salvar", foco: c || e.nome ? "" : e.valor ? '[name="nome"]' : '[name="valor"]',
     excluir: c && ["Excluir conta fixa", () => muda(() => D.contas.splice(D.contas.indexOf(c), 1), "Conta fixa excluída")],
     corpo: grande("valor", c ? c.valor : e.valor, "Valor da conta") + `<div class="duas" style="grid-template-columns:2fr 1fr">${campo("nome", "Nome", c ? c.nome : e.nome, 'maxlength="60"')}${campo("dia", "Vence dia", c ? c.dia : e.dia, 'inputmode="numeric" maxlength="2"')}</div>` + cats(c ? c.cat : e.cat || "Contas")
-      + campo("vezes", "Quantas parcelas (vazio, é todo mês)", c ? c.vezes : e.vezes, 'inputmode="numeric" maxlength="3"') + `<p class="nota">${c && c.vezes ? `A primeira foi em ${nomeMes(c.desde)}. ` : ""}Quando pagar, marque na lista e o app anota o gasto.</p>`,
+      + campo("vezes", "Quantas parcelas (vazio, é todo mês)", c ? c.vezes : e.vezes, 'inputmode="numeric" maxlength="3"') + liga("auto", "Débito automático", "No vencimento, o app anota o pagamento sozinho", !!(c && c.auto)) + `<p class="nota">${c && c.vezes ? `A primeira foi em ${nomeMes(c.desde)}. ` : ""}Quando pagar, marque na lista e o app anota o gasto.</p>`,
     acao: f => {
       const v = valor(f.valor), dia = +f.dia, nome = f.nome.trim(), desde = dia >= +hoje().slice(8) ? mesHoje() : somaMes(mesHoje(), 1);
       if (!v) return "Digite o valor.";
@@ -906,7 +1011,7 @@ function fConta(c, e = {}) {
       if (!Number.isInteger(dia) || dia < 1 || dia > 31) return "O vencimento vai do dia 1 ao 31.";
       const vezes = f.vezes.trim() ? +f.vezes : undefined;
       if (vezes !== undefined && !(Number.isInteger(vezes) && vezes >= 2 && vezes <= 120)) return "As parcelas vão de 2 a 120. Vazio, a conta é de todo mês.";
-      const base = { nome, valor: v, dia, cat: f.cat, vezes }, comeca = e.desde || desde;
+      const base = { nome, valor: v, dia, cat: f.cat, vezes, auto: f.auto ? (c && c.auto) || hoje() : undefined }, comeca = e.desde || desde;
       if (c) muda(() => Object.assign(c, base), "Conta fixa atualizada");
       else muda(() => D.contas.push({ id: nid(), ...base, desde: comeca }), `${nome} entra a partir de ${mesDe(comeca)}`);
     }
@@ -926,7 +1031,7 @@ function fPlano() {
 }
 function fGasto(g) {
   folha({
-    titulo: "Editar gasto", ok: "Salvar", excluir: ["Excluir gasto", () => muda(() => D.gastos.splice(D.gastos.indexOf(g), 1), "Gasto excluído")],
+    titulo: "Editar gasto", ok: "Salvar", excluir: ["Excluir gasto", () => muda(() => tiraGasto(g.id), "Gasto excluído")],
     corpo: grande("valor", g.valor, "Valor") + cats(g.cat) + campo("nome", "O que foi", g.nome, 'maxlength="60"') + campo("data", "Data", g.data, 'type="date"') + (g.conta ? `<p class="nota">Pagamento da conta fixa de ${mesDe(g.cm)}.</p>` : liga("imp", "Foi por impulso", "Não estava planejado", g.imp) + `<button type="button" class="bot leve larg" data-f="rachar">${ico("pessoas")}Rachar com alguém</button>`),
     cliques: { rachar: () => fRachar(g.id) },
     acao: f => {
@@ -1036,7 +1141,7 @@ function fMeta(m, e = {}) {
       if (alvo && m && partes.total > alvo) return `As partes somam ${Rv(partes.total)}. Diminua uma delas antes.`;
       const base = { nome, alvo: alvo || 0, ate: f.ate || null, segredo: !!f.segredo, icone };
       const salva = x => { Object.assign(x, base); if (f.fgts && alvo) soUmaFgts(x); else delete x.fgts; if (m) poeOnde(x, f.onde); };
-      if (!m) { muda(() => { const x = { id: nid(), guardado: 0, feita: false, hist: [] }; D.metas.push(x); salva(x); }, "Meta criada"); if (e.hab) { fHabito(D.metas[D.metas.length - 1]); return false; } return; }
+      if (!m) { muda(() => { if (e.desejo) D.desejos = D.desejos.filter(y => y.id !== e.desejo); const x = { id: nid(), guardado: 0, feita: false, hist: [] }; D.metas.push(x); salva(x); }, "Meta criada"); if (e.hab) { fHabito(D.metas[D.metas.length - 1]); return false; } return; }
       muda(() => { const dif = cent(g - m.guardado); salva(m); if (dif) mexeMeta(m, dif); }, "Meta atualizada");
     }
   });
@@ -1132,7 +1237,7 @@ function fSalario() {
       <div class="duas">${campo("fecha", "A folha fecha no dia", s.fecha || 31, 'inputmode="numeric"')}${campo("diaA", "Dia do adiantamento", s.diaA, 'inputmode="numeric"')}</div><p class="nota">As horas feitas depois desse dia caem no pagamento seguinte. Se fecha no fim do mês, ponha 31.</p>
       <div id="cDiaR">${campo("diaR", "Dia do pagamento", s.diaR, 'inputmode="numeric"')}</div>
       ${campoDin("outros", "Outros descontos todo mês", s.outros || null)}
-      <div>${liga("vt", "Vale-transporte", "Desconta 6% do salário", s.vt)}${liga("dsr", "Somar o descanso (DSR) das extras", "Veja no holerite se a empresa paga", s.dsr)}${liga("auto", "Lançar o salário sozinho", "Quando vira o mês, entra nos recebimentos", s.auto)}</div>`,
+      <div>${s.divisor > 200 ? liga("lei", "Hora extra pela jornada nova", "O salário dividido por 210 horas desde 16/12/2026, e por 200 a partir de 16/12/2027", s.lei) : ""}${liga("vt", "Vale-transporte", "Desconta 6% do salário", s.vt)}${liga("dsr", "Somar o descanso (DSR) das extras", "Veja no holerite se a empresa paga", s.dsr)}${liga("auto", "Lançar o salário sozinho", "Quando vira o mês, entra nos recebimentos", s.auto)}</div>`,
     aoMudar: f => { $("#cDiaR").style.display = f.uteis ? "none" : ""; },
     acao: f => {
       const bruto = valor(f.bruto), div = +f.divisor, a = +f.diaA, r = +f.diaR, fe = +f.fecha, j = [0, 1, 2, 3, 4, 5, 6].map(i => valor(f["j" + i]) || 0), dia = n => Number.isInteger(n) && n >= 1 && n <= 31;
@@ -1140,7 +1245,7 @@ function fSalario() {
       if (!(div >= 30 && div <= 300)) return "As horas por mês costumam ser 220, 200 ou 180.";
       if (j.some(h => h > 24)) return "Um dia tem no máximo 24 horas.";
       if (!dia(a) || !dia(r) || !dia(fe)) return "Os dias vão de 1 a 31.";
-      muda(() => { const antes = { ...s }; C.mudaRegra(D, () => Object.assign(s, { bruto, divisor: div, jornada: j, diaA: a, diaR: r, fecha: fe > 28 ? 0 : fe, uteis: !!f.uteis, antes: !!f.antes, outros: valor(f.outros) || 0, vt: !!f.vt, dsr: !!f.dsr, auto: !!f.auto })); C.acertaDatas(D, antes); }, "Salário atualizado");
+      muda(() => { const antes = { ...s }; C.mudaRegra(D, () => Object.assign(s, { bruto, divisor: div, jornada: j, diaA: a, diaR: r, fecha: fe > 28 ? 0 : fe, uteis: !!f.uteis, antes: !!f.antes, outros: valor(f.outros) || 0, vt: !!f.vt, dsr: !!f.dsr, auto: !!f.auto, lei: s.divisor > 200 ? !!f.lei : s.lei })); C.acertaDatas(D, antes); }, "Salário atualizado");
     }
   });
 }
@@ -1202,17 +1307,17 @@ function fAdmissao() {
   });
 }
 function fTabela() {
-  const t = tabela(), nomes = ["7,5% até", "9% até", "12% até", "14% até (teto)"];
+  const a = +hoje().slice(0, 4), t = D.tabela || [a + 1, a].map(x => C.tabelaDe(D, x)).find(x => x.ano > C.TABELA.ano) || C.TABELA, nomes = ["7,5% até", "9% até", "12% até", "14% até (teto)"];
   folha({
     titulo: "Tabela do INSS", ok: "Salvar",
-    corpo: `<p class="nota" style="font-size:15px">As porcentagens não mudam. Quando sair a tabela nova, troque o ano e até quanto vai cada faixa.</p>${campo("ano", "Ano", t.ano, 'inputmode="numeric"')}<div class="duas">${t.inss.map((v, i) => campoDin("f" + i, nomes[i], v)).join("")}</div>
-      ${D.tabela ? `<button type="button" class="bot leve peq larg" data-f="padrao">Voltar para a de ${C.TABELA.ano}</button>` : ""}<p class="nota">O Imposto de Renda usa as regras de ${C.IR.ano}.</p>`,
-    cliques: { padrao: () => { fecha(); muda(() => { D.tabela = null; }, "Tabela de " + C.TABELA.ano + " de volta"); } },
+    corpo: `<p class="nota" style="font-size:15px">${D.tabela ? "Esta é a que você digitou." : t.auto ? `O app montou sozinho a de ${t.ano}, pela regra da lei: o salário mínimo e a inflação (INPC). ${t.previa ? "É uma prévia: o número final entra sozinho em janeiro." : "Os índices do ano já saíram."}` : "A de cada ano entra sozinha, pelo salário mínimo e pela inflação."} Se o holerite vier diferente, mude aqui.</p>${campo("ano", "Ano", t.ano, 'inputmode="numeric"')}<div class="duas">${t.inss.map((v, i) => campoDin("f" + i, nomes[i], v)).join("")}</div>
+      ${D.tabela ? `<button type="button" class="bot leve peq larg" data-f="padrao">Voltar para a automática</button>` : ""}<p class="nota">O Imposto de Renda usa as regras de ${C.IR.ano}.</p>`,
+    cliques: { padrao: () => { fecha(); muda(() => { D.tabela = null; }, "Tabela automática de volta"); } },
     acao: f => {
       const ano = +f.ano, l = [0, 1, 2, 3].map(i => valor(f["f" + i]));
       if (!(ano >= 2026 && ano <= 2100)) return "Confira o ano.";
       if (l.some((v, i) => !v || (i && v <= l[i - 1]))) return "Cada limite precisa ser maior que o anterior.";
-      muda(() => { D.tabela = ano === C.TABELA.ano && l.every((v, i) => v === C.TABELA.inss[i]) ? null : { ano, inss: l }; }, "Tabela atualizada");
+      muda(() => { const x = { ...D, tabela: null }, y = C.tabelaDe(x, ano); D.tabela = y.ano === ano && l.every((v, i) => v === y.inss[i]) ? null : { ano, inss: l }; }, "Tabela atualizada");
     }
   });
 }
@@ -1704,7 +1809,7 @@ function fVista(e = {}) {
     const v = valor(d.v), p = valor(d.p), r = $("#res");
     if (!v || !p) { r.innerHTML = `<p class="nota" style="text-align:center">Digite o preço à vista e o valor de cada parcela.</p>`; return; }
     const x = C.comparaParcelas(v, p, n, taxasHoje()), [cara, t, sub] = x.total < v ? ["sim", "Parcelado sai mais barato", `As parcelas somam ${R(x.total)}, menos que o preço à vista.`] : x.melhor === "vista" ? ["sim", `À vista você economiza ${R(-x.ganho)}`, `Contando o que o dinheiro renderia no CDB enquanto você paga as parcelas.`] : x.melhor === "parcela" ? ["sim", `Parcelado sobra ${R(x.ganho)}`, "Se o dinheiro ficar no CDB e sair só na hora de cada parcela. Vale para quem não vai gastar ele no caminho."] : ["quase", "Dá quase no mesmo", "Escolha pelo que for mais fácil para você."];
-    r.innerHTML = `<div class="veredito ${cara}" role="status">${ico(cara === "sim" ? "check" : "info")}<div><b>${t}</b><span>${sub}</span></div></div><div>${linha(`${n} parcelas de ${R(p)}`, x.total)}${x.dif > 0 ? linha("A mais que à vista", x.dif) : ""}${x.juros > 0.0005 ? `<div class="lin"><span>Juros escondidos na parcela</span><b>${pc(x.juros * 100, 2)} ao mês</b></div>` : ""}</div><p class="nota">Com o CDI de ${pc(taxasHoje().cdi)} ao ano, já sem o imposto, e a primeira parcela em 30 dias.</p>`;
+    r.innerHTML = `<div class="veredito ${cara}" role="status">${ico(cara === "sim" ? "check" : "info")}<div><b>${t}</b><span>${sub}</span></div></div><div>${linha(`${n} parcelas de ${R(p)}`, x.total)}${x.dif > 0 ? linha("A mais que à vista", x.dif) : ""}${x.juros > 0.0005 ? `<div class="lin"><span>Juros escondidos na parcela</span><b>${pc(x.juros * 100, 2)} ao mês</b></div><div class="lin"><span>Empréstimo pessoal, na média</span><b>${pc(ultimoDe("credito"), 2)} ao mês</b></div>` : ""}</div><p class="nota">Com o CDI de ${pc(taxasHoje().cdi)} ao ano, já sem o imposto, e a primeira parcela em 30 dias.</p>`;
   };
   folha({
     titulo: "À vista ou parcelado", ok: "", foco: e.v ? '[name="p"]' : '[name="v"]',
@@ -1837,6 +1942,7 @@ function seguraMeses() {
 /** Tudo que o app faz: ícone, nome, como se usa, e o que o botão Abrir faz. */
 const GUIA = [
   ["Todo dia", [
+    ["agentes", "Agentes", "Seis agentes conferem os seus números: gastos, contas, salário, metas, compras e previsão. Toque em um para ver o que ele achou, o que faz sozinho e o que dá para perguntar. O X esconde por 7 dias.", "ir", "agentes"],
     ["conversa", "Pergunte ou anote", "No Painel, escreva ou fale. Pergunte: quanto gastei esta semana, quando cai o salário, quanto vou ter na folga, posso comprar um tênis de 300. Se não for pergunta, o app anota.", "perguntar"],
     ["mais", "Anotar um gasto", "Toque no + aqui embaixo, ponha o valor e escolha a categoria. Os gastos que você mais repete aparecem prontos.", "novo"],
     ["conversa", "Pedir ao Claude", "O app escreve um resumo com os seus números, sem nomes, e abre o Claude com ele pronto. Você lê antes e decide se envia.", "claude"],
@@ -1847,6 +1953,7 @@ const GUIA = [
     ["pessoas", "Rachar a conta", "Pagou para todo mundo? Ao anotar, ligue Rachar com alguém e escreva os nomes. No gasto fica a sua parte, e a dos outros vai para Quem me deve, com a mensagem pronta.", "rachar"],
     ["repete", "Comprar parcelado", "Ao anotar, toque em Parcelado e escolha em quantas vezes. O app divide, avisa em cada vencimento e já conta com as parcelas nos próximos meses.", "novo"],
     ["coracao", "Desejos", "Uma lista do que você quer comprar. O app diz em que dia cada coisa cabe no seu dinheiro.", "ir", "desejos"],
+    ["carro", "Carro ou moto", "Em Desejos, escolha a marca, o modelo e o ano. O app busca o preço na tabela FIPE e lê o novo sozinho todo mês.", "fipe"],
     ["balanca", "À vista ou parcelado", "Digite os dois preços. O app compara, contando o que o dinheiro renderia, e mostra os juros escondidos na parcela.", "vista"],
     ["lupa", "Procurar um gasto", "No Extrato, em Gastos, escreva o nome ou o valor. Ele procura em todos os meses.", "verGastos"],
     ["limite", "Quanto dá para gastar hoje", "Fica no Painel. Dê um limite para o mês, e o app divide pelos dias que faltam e desconta o que você já gastou hoje.", "ir", "limites"]]],
@@ -1913,7 +2020,7 @@ const telaGuia = () => GUIA.map(([t, l]) => `<section class="cartao"><div class=
 /* ---------- no iPhone: cópia de tempos em tempos e avisos no Calendário ---------- */
 const pedeCopia = () => D.receb.length + D.gastos.length + D.metas.length >= 3 && (!D.ui.copiaEm || diasEntre(D.ui.copiaEm, hoje()) >= 30);
 function fCalendario() {
-  const l = C.paraCalendario(C.avisos(D, hoje(), horaAgora()));
+  const l = C.paraCalendario(C.avisos(D, hoje(), horaAgora(), []));
   if (!l.length) return avisa("Ainda não há dias para pôr. Lance o seu salário ou uma conta fixa.");
   folha({
     titulo: "Pôr no Calendário", ok: "Abrir a lista do iPhone",
@@ -2151,10 +2258,20 @@ const NOVIDADES = [ // versão das novidades, ícone, nome e explicação
   ...(PC ? [] : [[17, "repete", "Segure o dedo em um gasto", "No Extrato, ele abre as opções: trocar a categoria, anotar de novo, rachar ou excluir."]]),
   [17, "sobe", "Como o mês vai fechar", "Nos Gráficos, a linha pontilhada mostra onde o mês termina se você seguir no ritmo de hoje."],
   [17, "recibo", "Quanto pesam as contas fixas", "Em Contas fixas: por mês, em um ano e quanto do salário elas levam."]
-].filter(n => (n[1] !== "nuvem" || (nat && nat.nuvem)) && (n[0] !== 14 || temConta())); // só onde o celular sabe fazer
+].concat([
+  [18, "ponto", "Hora extra pela lei nova", "Desde 16/12, o salário é dividido por no máximo 210 horas. O app faz a conta dia por dia, e as horas de antes continuam como eram."],
+  [18, "tabela", "INSS do ano, sozinho", "A tabela de 2027 já entrou, em prévia. Em janeiro, quando sair o último índice, o número final entra sem você fazer nada."],
+  [18, "sobe", "Preços e juros", "Quanto subiu a comida, a casa e o transporte, e quanto disso está nos seus gastos. Também mostra quanto cresce uma dívida."],
+  [18, "carro", "Preço de carro e moto", "Em Desejos, veja o preço da tabela FIPE. O app lê o novo todo mês."],
+  [18, "alvo", "Desejo vira meta", "Toque no desejo e em Juntar aos poucos."],
+  [19, "agentes", "Aba nova: Agentes", "Seis agentes, um para cada assunto: gastos, contas, salário, metas, compras e previsão. Cada um confere os seus números, diz o que achou e resolve em um toque."],
+  [19, "recibo", "Débito automático", "Diga quais contas saem sozinhas do banco. No vencimento, o app anota o pagamento."],
+  [19, "sino", "Relatório dos agentes", "Toda segunda, ou todo dia, um aviso com o que pede a sua atenção. Dá para ouvir também."],
+  [19, "resumo", "Relatórios em abas", "Gráficos, Mês e Preços agora ficam lado a lado."]
+]).filter(n => (n[1] !== "nuvem" || (nat && nat.nuvem)) && (n[0] !== 14 || temConta())); // só onde o celular sabe fazer
 function fNovidades() {
   const viu = D.ui.viu;
-  D.ui.viu = 17;
+  D.ui.viu = 19;
   salvar();
   const acha1 = t => NOVIDADES.find(n => n[2] === t), l = viu >= 2 ? NOVIDADES.filter(n => n[0] > viu) : [acha1("Painel novo"), acha1("Pergunte ao app"), [0, "ponto", "Calendário de horas", "Em Horas, toque nos dias que fez a 100% ou 70%. O app soma as horas e diz em que data elas caem."], acha1("Posso comprar?"), acha1("Plano das metas"), acha1("Conferir o holerite"),
     [0, "olho", "Esconder os valores", "Toque no olho lá em cima quando tiver gente por perto."], [0, "cadeado", "Senha e modo escuro", "Ligue em Ajustes, que fica nos quadradinhos lá em cima."]];
@@ -2441,7 +2558,7 @@ const A = {
     if (id === "habitos") Object.keys(anoH).forEach(k => delete anoH[k]); // o carnê abre no ano de agora
     $("#aviso").classList.remove("on");
     desenha(true);
-    if (id === "sobra" || id === "habitos") lerMercado();
+    if (id === "sobra" || id === "habitos" || id === "precos") lerMercado();
     if (id === "mes") viuMes();
   },
   voltar() { tela = pilha.pop() || "inicio"; desenha(true); },
@@ -2527,7 +2644,7 @@ const A = {
   tema(id) { D.ui.tema = id; salvar(); desenha(); },
   cor(id) { D.ui.cor = id; salvar(); desenha(); },
   /** O botão + de baixo: um gasto em poucos toques. Em Entradas, um recebimento. */
-  novo() { if (tela === "dinheiro" && aba === "receb") return fNovo({ tipo: "receb" }); if (F) fecha(); casca.setState({ folha: "gasto", digitado: "", cursor: null, foco: null }); },
+  novo() { if (tela === "dinheiro" && aba === "receb") return fNovo({ tipo: "receb" }); if (F) fecha(); $("#aviso").classList.remove("on"); /* o aviso ficava em cima do zero */ casca.setState({ folha: "gasto", digitado: "", cursor: null, foco: null }); },
   novoReceb() { fNovo({ tipo: "receb" }); },
   marcar(id) {
     const r = acha(D.receb, id), caiu = r.real == null;
@@ -2544,7 +2661,7 @@ const A = {
   pagar(ref) {
     const [id, m] = ref.split("@"), c = acha(D.contas, id), g = D.gastos.find(x => x.conta === id && x.cm === m), novo = nid();
     toque();
-    if (g) return muda(() => D.gastos.splice(D.gastos.indexOf(g), 1), c.nome + " voltou para pagar");
+    if (g) return muda(() => tiraGasto(g.id), c.nome + " voltou para pagar");
     muda(() => D.gastos.push({ id: novo, nome: c.nome, valor: c.valor, data: m < mesHoje() ? C.noMes(m, c.dia) : hoje(), cat: c.cat, conta: id, cm: m }), "Pagamento anotado: " + c.nome, [["Outro valor", () => fGasto(acha(D.gastos, novo))]]);
   },
   /** Marca de uma vez o que cai em um dia. */
@@ -2564,7 +2681,11 @@ const A = {
   tempo(n) { tempo12 = +n; desenha(); },
   moeda(m) { moedaQ = m; desenha(); },
   lugar: fLugar,
-  cotacao() { lerMercado(true); },
+  cotacao() { lerMercado(true); }, fipe() { fFipe(); }, leiOk() { D.ui.leiVista = true; salvar(); desenha(); },
+  verLei() {
+    const b = D.sal.bruto, l = (t, d) => `<div class="lin"><span>${t}</span><b>${R(cent(b / d * 2))}</b></div>`;
+    folha({ titulo: "Hora extra pela lei nova", ok: "Entendi", acao: () => { D.ui.leiVista = true; salvar(); desenha(); }, corpo: `<p>A jornada baixou de 44 para 42 horas por semana. O salário não muda, mas passa a ser dividido por menos horas. Por isso, cada hora extra vale mais.</p><div>${l("Hora a 100% até 15/12/2026", D.sal.divisor)}${l("Desde 16/12/2026", Math.min(D.sal.divisor, 210))}${l("A partir de 16/12/2027", Math.min(D.sal.divisor, 200))}</div><p class="nota">Pela Emenda 141 e pelo Decreto 13.173, de 2026. Se a sua convenção tiver um número menor, vale o menor. O app já fez a conta das suas folhas: confira com o holerite. Para desligar, vá em Meu salário e jornada.</p><button type="button" class="bot leve peq larg" data-a="cfgSalario">Meu salário e jornada</button>` });
+  },
   porWidget(id) { if (nat && nat.porWidget && (id === "metas" ? nat.porWidgetMetas && nat.porWidgetMetas() : nat.porWidget())) return; avisa("Segure um espaço vazio da tela inicial, toque em Widgets e procure Meu Dinheiro."); },
   plano() { fPlano(); },
   banco: fBanco, movs() { fMovs(); }, mov: fMov, acertar: fAcertar,
@@ -2771,6 +2892,8 @@ document.addEventListener("change", e => {
     return avisa(el.checked ? "O app vai pedir a senha ao abrir" : "Senha desligada");
   }
   if (k === "copiaAuto") { if (!el.checked) return ligaCopia(false); el.checked = false; return fCopia(); }
+  if (k === "salAuto") { D.sal.auto = el.checked; salvar(); desenha(); return avisa(el.checked ? "O app lança o salário todo mês" : "O salário não entra mais sozinho"); }
+  if (/^auto:/.test(k)) { const c = acha(D.contas, k.slice(5)); if (!c) return; if (el.checked) c.auto = hoje(); else delete c.auto; salvar(); desenha(); return avisa(el.checked ? `${c.nome}: o app anota no vencimento` : `${c.nome}: agora é você quem marca`); }
   if (k === "falar") { D.ui.falar = el.checked; salvar(); return; }
   if (k === "sozinho") { D.ui.sozinho = el.checked; salvar(); return avisa(el.checked ? "As próximas versões entram sozinhas" : "O app só avisa quando sair versão nova"); }
   if (/^hora[RGD]$/.test(k)) { if (el.value) D.avisos[k] = el.value; } else {
@@ -2795,6 +2918,7 @@ function voltar() {
   if (F) { if (F.volta) F.volta(); else fecha(); return true; }
   if (casca.state.folha) { casca.fechaFolha({ pag: 0 }); return true; }
   if (DENTRO.includes(tela)) { A.voltar(); return true; }
+  if (tela === "agentes" && Agentes.volta()) return true; // de um agente para todos
   if (tela !== "inicio") { A.ir("inicio"); return true; }
   return false;
 }
@@ -2817,6 +2941,7 @@ function atender() {
   if (p === "gasto") { if (tela === "dinheiro") tela = "inicio", desenha(true); A.novo(); }
   else if (p === "perguntar") A.perguntar();
   else if (p === "deve") A.ir("deve");
+  else if (p === "agentes") A.ir("agentes");
   else if (p === "falar") A.falar();
   else if (p === "atualizar") { tela = "inicio"; desenha(true); fAtualizar(); }
   else if (p === "banco") { tela = "inicio"; desenha(true); if (temBanco() && D.banco.fila.length) fMovs(); }
@@ -2837,6 +2962,7 @@ function acordar() {
   contaVoltou();
   if (F) return teclado();
   autoLancar();
+  autoPagar();
   usaColheita();
   agendar(); // o dia mudou, e os avisos também
   desenha();
@@ -2853,10 +2979,12 @@ desenha(true);
 agendar();
 contaComeca(perdeu || zerado);
 if (perdeu) avisa("Não consegui ler os dados antigos. Guardei uma cópia deles no celular.");
-if (D.ui.viu < 17) { if (PC && D.ui.viu < 3) { D.ui.viu = 17; guardaAqui(); } else fNovidades(); }
+if (!D.ui.regra27) { D.ui.regra27 = true; if (C.regrasNovas(D)) salvar(); else guardaAqui(); }
+if (D.ui.viu < 19) { if (PC && D.ui.viu < 3) { D.ui.viu = 19; guardaAqui(); } else fNovidades(); }
 autoLancar();
+autoPagar();
 atender();
 continuaInstalando();
 bancoSeVelho();
 procuraVersao(true); // ao abrir, sempre: a versão nova aparece na hora no Painel
-setTimeout(lerMercado, 3000); // uma vez por dia, para já estar pronto em Sobrou dinheiro
+setTimeout(() => lerMercado().then(fipeDoMes), 3000); // uma vez por dia, para já estar pronto em Sobrou dinheiro

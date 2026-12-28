@@ -109,9 +109,21 @@
     r.h100 = cent(r.h100); r.h70 = cent(r.h70);
     return r;
   }
+  /* A Emenda 141/2026 baixou a jornada para 42 horas em 16/12/2026 e para 40 em 16/12/2027. O Decreto 13.173/2026 diz por quantas
+     horas o salário é dividido em cada fase, e que vale sempre o número menor. As horas de antes continuam na conta de antes. */
+  const LEI = [["2027-12-16", 200], ["2026-12-16", 210]];
+  let deAntes = false; // liga só dentro de regrasNovas(), para saber como a conta era
+  const divisorEm = (cfg, d) => { const x = cfg.lei === false || deAntes ? null : LEI.find(([de]) => d >= de); return x ? Math.min(cfg.divisor, x[1]) : cfg.divisor; };
+  const horaEm = (cfg, d) => cfg.bruto / divisorEm(cfg, d);
+  /** O dia de verdade de um dia marcado ("05"), dentro da folha m. */
+  const diaNaFolha = (cfg, m, d) => { const b = cfg.depois ? somaMes(m, -1) : m; return (cfg.fecha && +d > cfg.fecha ? somaMes(b, -1) : b) + "-" + d; };
+  const comecoDaFolha = (cfg, m) => { const b = cfg.depois ? somaMes(m, -1) : m; return cfg.fecha ? somaDias(noMes(somaMes(b, -1), cfg.fecha), 1) : b + "-01"; };
   function salario(cfg, m, dados, tabela, periodo) {
-    const h = horas(dados), hora = cfg.bruto / cfg.divisor;
-    const e100 = cent(hora * 2 * h.h100), e70 = cent(hora * 1.7 * h.h70);
+    const h = horas(dados), por = {}, poe = (div, t, n) => { if (n) { const x = por[div] = por[div] || { div, h100: 0, h70: 0 }; x[t === 100 ? "h100" : "h70"] += n; } };
+    if (dados.modo === "horas") { const div = divisorEm(cfg, comecoDaFolha(cfg, m)); poe(div, 100, h.h100); poe(div, 70, h.h70); } // só o total: vale a regra do começo da folha
+    else Object.entries(dados.dias).forEach(([d, x]) => poe(divisorEm(cfg, diaNaFolha(cfg, m, d)), x.t, x.h));
+    const partes = Object.values(por).sort((a, b) => b.div - a.div), hora = cfg.bruto / (partes.length ? partes[partes.length - 1].div : divisorEm(cfg, comecoDaFolha(cfg, m)));
+    const e100 = cent(partes.reduce((s, x) => s + cfg.bruto / x.div * 2 * x.h100, 0)), e70 = cent(partes.reduce((s, x) => s + cfg.bruto / x.div * 1.7 * x.h70, 0));
     const cal = periodo || diasDoMes(m);
     const dsr = cfg.dsr ? cent((e100 + e70) / cal.uteis * cal.descanso) : 0;
     const total = cent(cfg.bruto + e100 + e70 + dsr);
@@ -121,7 +133,7 @@
     const liquido = cent(total - vInss - vIr - vt - cfg.outros);
     const adiant = cent(cfg.bruto * 0.4);
     return {
-      ...h, hora, e100, e70, dsr, total, inss: vInss, ir: vIr, vt, outros: cfg.outros, liquido, adiant, resto: cent(liquido - adiant),
+      ...h, hora, partes, tabela, e100, e70, dsr, total, inss: vInss, ir: vIr, vt, outros: cfg.outros, liquido, adiant, resto: cent(liquido - adiant),
       uteis: cal.uteis, descanso: cal.descanso,
       dataA: diaDoAdiant(cfg, m), dataR: diaDoResto(cfg, m),
       tabelaVelha: +m.slice(0, 4) > tabela.ano
@@ -129,11 +141,38 @@
   }
 
   /* ---------- 13º, férias e FGTS ---------- */
-  const tabelaDe = D => D.tabela || TABELA;
+  /** A tabela do INSS de um ano. A digitada pela pessoa vale mais; sem ela, o app calcula pela regra da lei:
+      a primeira faixa é o salário mínimo e as outras sobem com o INPC do ano anterior. */
+  function tabelaDe(D, ano) {
+    const t = D.tabela, a = ano || +iso(new Date()).slice(0, 4);
+    if (deAntes) return t || TABELA;
+    if (t && t.ano === a) return t;
+    if (a <= TABELA.ano) return TABELA;
+    const auto = tabelaAuto(D, a);
+    return auto && !(t && t.ano > auto.ano) ? auto : t && t.ano <= a ? t : TABELA;
+  }
+  const MINIMO = { "2027-01": 1743 }; // Decreto 13.219/2026
+  /** Junta os índices mensais [["2026-11", 0.41], …]: quanto subiu em n meses até o mês "ate", ou até o último que saiu. */
+  function subiu(serie, n, ate) {
+    const l = (serie || []).filter(x => !ate || x[0] <= ate).slice(-n);
+    return l.length < n ? null : { v: l.reduce((p, x) => p * (1 + x[1] / 100), 1) - 1, ate: l[l.length - 1][0] };
+  }
+  const precosDe = D => (D.mercado && D.mercado.precos) || BASE.precos;
+  function tabelaAuto(D, ano) {
+    const p = precosDe(D);
+    let t = { ano: TABELA.ano, inss: TABELA.inss };
+    for (let a = TABELA.ano + 1; a <= ano; a++) {
+      const x = subiu(p.inpc, 12, a - 1 + "-12"), min = (p.minimo.find(y => y[0] === a + "-01") || [0, MINIMO[a + "-01"]])[1];
+      if (!x || x.ate < a - 1 + "-10") return t.ano > TABELA.ano ? t : null; // ainda não dá para dizer
+      const f = 1 + Math.round(x.v * 1e4) / 1e4, l = t.inss.map((v, i) => cent(i ? v * f : min || v * f));
+      t = { ano: a, inss: l, auto: true, previa: x.ate !== a - 1 + "-12" };
+    }
+    return t;
+  }
   /** Mês em que foram feitas as horas extras pagas na folha m. Em algumas empresas elas caem um mês depois. */
   const horasDe = (D, m) => (D.sal.depois ? somaMes(m, -1) : m);
   /** A folha de um mês: salário, horas extras e descontos. */
-  const folha = (D, m) => salario(D.sal, m, dadosDaFolha(D, m), tabelaDe(D), diasDaFolha(D, m));
+  const folha = (D, m) => salario(D.sal, m, dadosDaFolha(D, m), tabelaDe(D, +m.slice(0, 4)), diasDaFolha(D, m));
   /** Os dias que entram na folha m. Se ela fecha no dia 20, vão do dia 21 do mês anterior ao dia 20. */
   function periodo(D, m) {
     const b = horasDe(D, m), f = D.sal.fecha;
@@ -177,6 +216,14 @@
     muda();
     abertos.forEach(r => Object.assign(r, de(r, folha(D, REF.exec(r.ref)[1]))));
   }
+  /** Roda uma vez em cada aparelho: o que já estava lançado com a conta antiga, e ninguém mexeu, passa para a nova. */
+  function regrasNovas(D) {
+    const REF = /^(\d{4}-\d{2})-([ar])$/, de = r => { const x = REF.exec(r.ref), f = folha(D, x[1]); return x[2] === "a" ? f.adiant : f.resto; }, l = D.receb.filter(r => r.real == null && REF.test(r.ref)), era = deAntes;
+    deAntes = true;
+    const iguais = l.filter(r => de(r) === r.prev);
+    deAntes = era;
+    return iguais.filter(r => { const v = de(r), mudou = v !== r.prev; r.prev = v; return mudou; }).length;
+  }
   const extrasDe = f => cent(f.e100 + f.e70 + f.dsr);
   /** O prazo cai em fim de semana ou feriado? Vale o dia útil anterior. */
   const ateUtil = d => { while ([0, 6].includes(dataDe(d).getDay()) || feriados(+d.slice(0, 4))[d]) d = somaDias(d, -1); return d; };
@@ -199,14 +246,14 @@
   }
   /** 13º do ano: salário mais a média das horas extras. A 1ª parte vem sem desconto e a 2ª paga o INSS e o IR de tudo. */
   function decimo(D, ano) {
-    const tab = tabelaDe(D), n = mesesNoAno(D, ano);
+    const tab = tabelaDe(D, ano), n = mesesNoAno(D, ano);
     const media = n ? cent(soma(Array.from({ length: 12 }, (_, i) => folha(D, ano + "-" + p2(i + 1))), extrasDe) / n) : 0;
     const bruto = cent((D.sal.bruto + media) * n / 12), parte1 = cent(bruto / 2), vInss = inss(bruto, tab.inss), vIr = irrf(bruto, vInss);
     return { ano, meses: n, media, bruto, inss: vInss, ir: vIr, parte1, parte2: cent(bruto - parte1 - vInss - vIr), liquido: cent(bruto - vInss - vIr), data1: ateUtil(ano + "-11-30"), data2: ateUtil(ano + "-12-20") };
   }
   /** O que as férias trazem a mais: o terço, com a média das extras dos 12 meses antes, já sem o que o INSS e o IR sobem. */
   function ferias(D, ini, dias) {
-    const tab = tabelaDe(D), m = ini.slice(0, 7), b = D.sal.bruto, media = cent(soma(Array.from({ length: 12 }, (_, i) => folha(D, somaMes(m, i - 12))), extrasDe) / 12);
+    const tab = tabelaDe(D, +ini.slice(0, 4)), m = ini.slice(0, 7), b = D.sal.bruto, media = cent(soma(Array.from({ length: 12 }, (_, i) => folha(D, somaMes(m, i - 12))), extrasDe) / 12);
     const paga = cent((b + media) * dias / 30), terco = cent(paga / 3), resto = cent(b * (30 - dias) / 30), aMais = cent(paga + terco + resto - b);
     const ir = v => irrf(v, inss(v, tab.inss)); // as férias pagam IR separado do salário
     const desc = cent(inss(cent(b + aMais), tab.inss) - inss(b, tab.inss) + ir(cent(paga + terco)) + ir(resto) - ir(b));
@@ -267,13 +314,13 @@
     return {
       v: 2,
       receb: [], gastos: [], contas: [], metas: [], datas: [], deve: [], tetos: {}, troco: null, casa: null, cats: [], desejos: [],
-      sal: { bruto: 0, divisor: 220, vt: false, outros: 0, dsr: false, diaA: 20, diaR: 5, jornada: [...JORNADA], depois: false, fecha: 20, uteis: true, antes: true, admissao: null, fgts: null, auto: true, autoAte: agora, auto13: 0, meses: {} },
+      sal: { bruto: 0, divisor: 220, vt: false, outros: 0, dsr: false, diaA: 20, diaR: 5, jornada: [...JORNADA], depois: false, fecha: 20, uteis: true, antes: true, admissao: null, fgts: null, auto: true, autoAte: agora, auto13: 0, lei: true, meses: {} },
       tabela: null,
       banco: null,
       mercado: null,
       limite: 0,
-      avisos: { receber: true, guardar: true, contas: true, banco: true, datas: true, mes: true, semana: true, deve: true, extra: true, dia: false, horaD: "21:00", horaR: "09:00", horaG: "18:00" },
-      ui: { tema: "auto", cor: "azul", oculto: false, viu: 0, todos: false, sozinho: true, curva: false, sobra: 0, semCopia: false, semNuvem: false, semConta: false, mesV: "", semV: "", nao: [], falar: true, naoExtra: [], copiaEm: "", calEm: "" }
+      avisos: { receber: true, guardar: true, contas: true, banco: true, datas: true, mes: true, semana: true, deve: true, extra: true, dia: false, agentes: 1, horaD: "21:00", horaR: "09:00", horaG: "18:00" },
+      ui: { tema: "auto", cor: "azul", oculto: false, viu: 0, todos: false, sozinho: true, curva: false, sobra: 0, semCopia: false, semNuvem: false, semConta: false, mesV: "", semV: "", nao: [], falar: true, naoExtra: [], copiaEm: "", calEm: "", regra27: false, leiVista: false, fora: {}, feitos: [] }
     };
   }
 
@@ -293,11 +340,26 @@
     };
   }
 
+  /** Um carro ou uma moto da tabela FIPE: o caminho para ler o preço de novo, o mês da tabela e o preço de antes. */
+  function lerFipe(f) {
+    return f && CAMINHO_FIPE.test(f.id) ? { id: f.id, ref: texto(f.ref, ""), lido: ehData(f.lido) ? f.lido : "", ...(num(f.antes, 0) > 0 ? { antes: f.antes, refAntes: texto(f.refAntes, "") } : {}) } : null;
+  }
+  const CAMINHO_FIPE = /^(cars|motorcycles)\/brands\/\d{1,6}\/models\/\d{1,8}\/years\/\d{1,6}-\d{1,2}$/;
+  /** "R$ 7.668,00" vira 7668 */
+  const precoFipe = t => { const v = +String(t || "").replace(/[^\d,]/g, "").replace(",", "."); return v > 0 && v < 1e9 ? cent(v) : 0; };
+  /** Os índices que saem uma vez por mês: preços (IPCA, por tipo de gasto), INPC, salário mínimo e os juros médios de cada dívida. */
+  const MENSAIS = { ipca: 433, inpc: 188, minimo: 1619, comida: 1635, casa: 1636, roupa: 1638, transporte: 1639, saude: 1641, pessoal: 1642, credito: 25464, cheque: 25463, parcelado: 25478, rotativo: 25477 };
+  function lerPrecos(p) {
+    if (!p || typeof p !== "object") return null;
+    const r = { em: ehData(p.em) ? p.em : "" };
+    for (const k of Object.keys(MENSAIS)) r[k] = Array.isArray(p[k]) ? p[k].filter(x => Array.isArray(x) && /^\d{4}-\d\d$/.test(x[0]) && typeof x[1] === "number" && Number.isFinite(x[1])).map(x => [x[0], x[1]]).slice(-30) : BASE.precos[k];
+    return r;
+  }
   /** Taxas e cotações do Banco Central, com o dia de cada uma. */
   function lerMercado(m) {
     if (!m || typeof m !== "object" || !ehData(m.dia)) return null;
     const serie = l => (Array.isArray(l) ? l.filter(x => Array.isArray(x) && ehData(x[0]) && num(x[1], 0) > 0).map(x => [x[0], x[1]]) : []);
-    return { dia: m.dia, selic: num(m.selic, 0) || BASE.selic, cdi: num(m.cdi, 0) || BASE.cdi, poup: num(m.poup, 0) || BASE.poup, dolar: serie(m.dolar), euro: serie(m.euro) };
+    return { dia: m.dia, selic: num(m.selic, 0) || BASE.selic, cdi: num(m.cdi, 0) || BASE.cdi, poup: num(m.poup, 0) || BASE.poup, dolar: serie(m.dolar), euro: serie(m.euro), precos: lerPrecos(m.precos) || BASE.precos };
   }
 
   /** O adiantamento e o restante que ainda não caíram acompanham a mudança no dia do pagamento. "antes" são as regras de antes. */
@@ -350,7 +412,8 @@
     });
     n.contas = (Array.isArray(d.contas) ? d.contas : []).filter(c => c && num(c.valor, 0) > 0).map(c => ({
       id: id(c), nome: texto(c.nome, "Conta"), valor: c.valor, dia: Math.min(31, Math.max(1, Math.round(num(c.dia, 1)))), cat: cat(c.cat), desde: ehMes(c.desde) ? c.desde : "2027-01",
-      ...(Number.isInteger(c.vezes) && c.vezes > 1 && c.vezes <= 120 ? { vezes: c.vezes } : {}) // compra parcelada
+      ...(Number.isInteger(c.vezes) && c.vezes > 1 && c.vezes <= 120 ? { vezes: c.vezes } : {}), // compra parcelada
+      ...(ehData(c.auto) ? { auto: c.auto } : {}), ...(ehMes(c.pulou) ? { pulou: c.pulou } : {}) // débito automático: desde quando, e o mês que a pessoa disse que não pagou
     }));
     n.metas = d.metas.filter(Boolean).map(m => ({
       id: id(m), nome: texto(m.nome, "Meta"), alvo: num(m.alvo, 0), guardado: num(m.guardado, 0),
@@ -365,7 +428,7 @@
     n.datas = (Array.isArray(d.datas) ? d.datas : []).filter(x => x && ehData(x.data)).map(x => ({ id: id(x), nome: texto(x.nome, "Data"), data: x.data, ...(ehData(x.ate) && x.ate > x.data ? { ate: x.ate } : {}), ...(num(x.v, 0) > 0 ? { v: x.v } : {}) }));
     n.deve = (Array.isArray(d.deve) ? d.deve : []).filter(x => x && num(x.valor, 0) > 0 && ehData(x.data)).map(x => ({ id: id(x), nome: texto(x.nome, "Alguém"), valor: x.valor, data: x.data, volta: ehData(x.volta) ? x.volta : null, ...(texto(x.de, "") ? { de: x.de } : {}), pagos: (Array.isArray(x.pagos) ? x.pagos : []).filter(p => p && ehData(p.d) && num(p.v, 0) > 0).map(p => ({ d: p.d, v: p.v })), ...(texto(x.mov, "") ? { mov: x.mov } : {}) }));
     n.troco = d.troco && TROCOS.includes(d.troco.de) && ehData(d.troco.desde) ? { meta: texto(d.troco.meta, ""), de: d.troco.de, desde: d.troco.desde } : null;
-    n.desejos = (Array.isArray(d.desejos) ? d.desejos : []).filter(x => x && num(x.valor, 0) > 0 && ehData(x.data)).map(x => ({ id: id(x), nome: texto(x.nome, "Desejo"), valor: x.valor, data: x.data }));
+    n.desejos = (Array.isArray(d.desejos) ? d.desejos : []).filter(x => x && num(x.valor, 0) > 0 && ehData(x.data)).map(x => ({ id: id(x), nome: texto(x.nome, "Desejo"), valor: x.valor, data: x.data, ...(lerFipe(x.fipe) ? { fipe: lerFipe(x.fipe) } : {}) }));
     const k = d.casa;
     n.casa = k && num(k.valor, 0) > 0 ? { valor: k.valor, entrada: num(k.entrada, 0), juros: num(k.juros, 8), anos: Math.min(35, Math.max(5, Math.round(num(k.anos, 35)))), tipo: k.tipo === "price" ? "price" : "sac" } : null;
 
@@ -393,18 +456,18 @@
       diaA: Math.min(31, Math.max(1, num(s.diaA, 20))), diaR: Math.min(31, Math.max(1, num(s.diaR, 5))), jornada,
       depois: s.depois === true, fecha: s.fecha >= 1 && s.fecha <= 28 ? Math.floor(s.fecha) : 0, uteis: s.uteis === undefined ? [5, 6, 7].includes(num(s.diaR, 5) || 5) : s.uteis === true, antes: s.antes !== false, admissao: ehData(s.admissao) ? s.admissao : null,
       fgts: s.fgts && ehData(s.fgts.em) && num(s.fgts.saldo, null) != null ? { saldo: s.fgts.saldo, em: s.fgts.em } : null, auto13: num(s.auto13, 0),
-      auto: s.auto !== false, autoAte: /^\d{4}-\d{2}$/.test(s.autoAte) ? s.autoAte : ultimo, meses
+      lei: s.lei !== false, auto: s.auto !== false, autoAte: /^\d{4}-\d{2}$/.test(s.autoAte) ? s.autoAte : ultimo, meses
     };
     if (s.uteis === undefined) acertaDatas(n, { ...n.sal, uteis: false, antes: false }); // até a 3.1, o dia era sempre fixo
     const t = d.tabela;
     n.tabela = t && Array.isArray(t.inss) && t.inss.length === 4 && t.inss.every((v, i) => num(v, 0) > (i ? t.inss[i - 1] : 0)) && num(t.ano, 0) > 2000
       ? { ano: t.ano, inss: [...t.inss] } : null;
     n.limite = num(d.limite, 250);
-    n.avisos = { receber: d.avisos.receber !== false, guardar: d.avisos.guardar !== false, contas: d.avisos.contas !== false, banco: d.avisos.banco !== false, datas: d.avisos.datas !== false, mes: d.avisos.mes !== false, semana: d.avisos.semana !== false, deve: d.avisos.deve !== false, extra: d.avisos.extra !== false, dia: d.avisos.dia === true, horaD: hora(d.avisos.horaD, "21:00"), horaR: hora(d.avisos.horaR, "09:00"), horaG: hora(d.avisos.horaG, "18:00") };
+    n.avisos = { receber: d.avisos.receber !== false, guardar: d.avisos.guardar !== false, contas: d.avisos.contas !== false, banco: d.avisos.banco !== false, datas: d.avisos.datas !== false, mes: d.avisos.mes !== false, semana: d.avisos.semana !== false, deve: d.avisos.deve !== false, extra: d.avisos.extra !== false, dia: d.avisos.dia === true, agentes: [0, 1, 7].includes(d.avisos.agentes) ? d.avisos.agentes : 1, horaD: hora(d.avisos.horaD, "21:00"), horaR: hora(d.avisos.horaR, "09:00"), horaG: hora(d.avisos.horaG, "18:00") };
     n.banco = lerBanco(d.banco);
     n.mercado = lerMercado(d.mercado);
     const ui = d.ui || {};
-    n.ui = { tema: ["claro", "escuro"].includes(ui.tema) ? ui.tema : "auto", cor: ["verde", "roxo", "vinho", "grafite", "dourado"].includes(ui.cor) ? ui.cor : "azul", oculto: ui.oculto === true, viu: num(ui.viu, d.v === 1 ? 1 : 2), todos: ui.todos === true, sozinho: ui.sozinho !== false, curva: ui.curva === true, sobra: num(ui.sobra, 0), semCopia: ui.semCopia === true, semNuvem: ui.semNuvem === true, semConta: ui.semConta === true, mesV: typeof ui.mesV === "string" ? ui.mesV : "", semV: typeof ui.semV === "string" ? ui.semV : "", nao: Array.isArray(ui.nao) ? ui.nao.filter(x => typeof x === "string").slice(-60) : [], falar: ui.falar !== false, naoExtra: Array.isArray(ui.naoExtra) ? ui.naoExtra.filter(ehData).slice(-30) : [], copiaEm: ehData(ui.copiaEm) ? ui.copiaEm : "", calEm: ehData(ui.calEm) || ui.calEm === "0" ? ui.calEm : "" };
+    n.ui = { tema: ["claro", "escuro"].includes(ui.tema) ? ui.tema : "auto", cor: ["verde", "roxo", "vinho", "grafite", "dourado"].includes(ui.cor) ? ui.cor : "azul", oculto: ui.oculto === true, viu: num(ui.viu, d.v === 1 ? 1 : 2), todos: ui.todos === true, sozinho: ui.sozinho !== false, curva: ui.curva === true, sobra: num(ui.sobra, 0), semCopia: ui.semCopia === true, semNuvem: ui.semNuvem === true, semConta: ui.semConta === true, mesV: typeof ui.mesV === "string" ? ui.mesV : "", semV: typeof ui.semV === "string" ? ui.semV : "", nao: Array.isArray(ui.nao) ? ui.nao.filter(x => typeof x === "string").slice(-60) : [], falar: ui.falar !== false, naoExtra: Array.isArray(ui.naoExtra) ? ui.naoExtra.filter(ehData).slice(-30) : [], copiaEm: ehData(ui.copiaEm) ? ui.copiaEm : "", regra27: ui.regra27 === true, leiVista: ui.leiVista === true, fora: Object.fromEntries(Object.entries(ui.fora && typeof ui.fora === "object" ? ui.fora : {}).filter(([k, v]) => k.length <= 90 && ehData(v)).slice(-80)), feitos: (Array.isArray(ui.feitos) ? ui.feitos : []).filter(x => x && ehData(x.d) && texto(x.t, "") && AGENTES.some(a => a[0] === x.ag)).slice(0, 30).map(x => ({ d: x.d, ag: x.ag, t: x.t.slice(0, 160) })), calEm: ehData(ui.calEm) || ui.calEm === "0" ? ui.calEm : "" };
     if (s.fecha === undefined && n.sal.bruto) mudaRegra(n, () => { n.sal.fecha = 20; }); // até a 4.1, a folha ia do dia 1º ao fim do mês
     return n;
   }
@@ -623,7 +686,7 @@
     const antes = plano(D, dia).fim, depois = plano(S, dia, vezes > 1 ? 0 : preco).fim;
     const metas = D.metas.filter(t => antes[t.id] && antes[t.id] !== depois[t.id]).map(t => ({ id: t.id, antes: antes[t.id], depois: depois[t.id] || null }));
     // quanto sobra do salário de um mês comum, depois das contas fixas e do limite
-    const prox = somaMes(m, 1), sobraMes = D.sal.bruto ? cent(salario(D.sal, prox, mesNovo(), tabelaDe(D)).liquido - D.limite - soma(contasDe(D, prox), c => c.valor)) : null;
+    const prox = somaMes(m, 1), sobraMes = D.sal.bruto ? cent(salario(D.sal, prox, mesNovo(), tabelaDe(D, +prox.slice(0, 4))).liquido - D.limite - soma(contasDe(D, prox), c => c.valor)) : null;
     let quando = null;
     if (vezes === 1 && folga < preco) { const x = previsao(D, dia, 365, livre).find(p => p.v - p.preso >= preco); quando = x ? x.data : null; }
     return { livre, folga, parcela, metas, sobraMes, quando, cabe: vezes > 1 ? sobraMes != null && sobraMes >= parcela : folga >= preco, aperta: vezes === 1 && folga < preco && livre >= preco };
@@ -764,7 +827,7 @@
   /* ---------- conferir o holerite ---------- */
   /** Compara, linha por linha, o que veio no holerite com a conta do app. "h" só tem as linhas que a pessoa digitou. */
   function confere(D, f, h) {
-    const dados = { ...dadosDaFolha(D, f), inssReal: null, irReal: null }, dias = diasDaFolha(D, f), t = tabelaDe(D), c = salario(D.sal, f, dados, t, dias), hora = c.hora, ig = (a, b) => Math.abs(cent(a - b)) <= 0.05;
+    const dados = { ...dadosDaFolha(D, f), inssReal: null, irReal: null }, dias = diasDaFolha(D, f), t = tabelaDe(D, +f.slice(0, 4)), c = salario(D.sal, f, dados, t, dias), hora = c.hora, ig = (a, b) => Math.abs(cent(a - b)) <= 0.05;
     const veio = k => (h[k] == null ? null : h[k]), LINHAS = [["h100", "Horas a 100%", c.e100, hora * 2], ["h70", "Horas a 70%", c.e70, hora * 1.7], ["dsr", "Descanso (DSR)", c.dsr], ["inss", "INSS", c.inss], ["ir", "Imposto de Renda", c.ir], ["liq", "Pagamento do quinto dia", c.resto]];
     const l = LINHAS.filter(([k]) => veio(k) != null).map(([k, nome, app, porHora]) => {
       const dif = cent(h[k] - app), hs = porHora && !ig(h[k], app) ? cent(Math.round(Math.abs(dif) / porHora * 4) / 4) : 0;
@@ -778,7 +841,7 @@
   }
   /** As horas do holerite batem se a folha fechar em outro dia? Devolve o dia, ou null. 0 é o fim do mês. */
   function fechaQueBate(D, f, v100, v70) {
-    const bate = dia => { const S = { ...D, sal: { ...D.sal, fecha: dia } }, h = horas(dadosDaFolha(S, f)), hora = D.sal.bruto / D.sal.divisor; return (v100 == null || Math.abs(hora * 2 * h.h100 - v100) < 1) && (v70 == null || Math.abs(hora * 1.7 * h.h70 - v70) < 1); };
+    const bate = dia => { const S = { ...D, sal: { ...D.sal, fecha: dia } }, c = salario(S.sal, f, dadosDaFolha(S, f), TABELA); return (v100 == null || Math.abs(c.e100 - v100) < 1) && (v70 == null || Math.abs(c.e70 - v70) < 1); };
     // um dia só de diferença pode ser hora que faltou pagar: aí não dá para dizer que é o fechamento
     const dias = dia => Object.keys(dadosDaFolha({ ...D, sal: { ...D.sal, fecha: dia } }, f).dias), agora = dias(D.sal.fecha), muda = dia => { const x = dias(dia); return x.filter(d => !agora.includes(d)).length + agora.filter(d => !x.includes(d)).length; };
     const l = [0, 25, 15, 20, 10].filter(d => d !== D.sal.fecha && bate(d) && muda(d) > 1);
@@ -786,7 +849,7 @@
   }
   /** E se eu fizer mais estas horas? Compara a folha com e sem elas. */
   function simulaExtras(D, f, h100, h70) {
-    const x = horas(dadosDaFolha(D, f)), faz = (a, b) => salario(D.sal, f, { ...mesNovo(), modo: "horas", h100: a, h70: b }, tabelaDe(D), diasDaFolha(D, f)), sem = faz(x.h100, x.h70), com = faz(cent(x.h100 + h100), cent(x.h70 + h70));
+    const x = horas(dadosDaFolha(D, f)), faz = (a, b) => salario(D.sal, f, { ...mesNovo(), modo: "horas", h100: a, h70: b }, tabelaDe(D, +f.slice(0, 4)), diasDaFolha(D, f)), sem = faz(x.h100, x.h70), com = faz(cent(x.h100 + h100), cent(x.h70 + h70));
     return { sem, com, mais: cent(com.liquido - sem.liquido), bruto: cent(com.total - sem.total), data: com.dataR };
   }
 
@@ -836,7 +899,7 @@
   /** Quanto cai limpo por um dia comum e por um dia a 100%, e a quantos deles um preço equivale. */
   function trabalho(D, v, dia) {
     if (!D.sal.bruto) return null;
-    const base = salario({ ...D.sal, vt: false, outros: 0 }, dia.slice(0, 7), mesNovo(), tabelaDe(D)).liquido, semana = D.sal.jornada.slice(1).filter(h => h > 0).length || 5, um = cent(base / (semana * 52 / 12));
+    const base = salario({ ...D.sal, vt: false, outros: 0 }, dia.slice(0, 7), mesNovo(), tabelaDe(D, +dia.slice(0, 4))).liquido, semana = D.sal.jornada.slice(1).filter(h => h > 0).length || 5, um = cent(base / (semana * 52 / 12));
     const h = D.sal.jornada[0] || 8, cem = simulaExtras(D, folhaDoDia(D, dia), h, 0).mais;
     return { um, dias: v / um, cem, dias100: cem > 0 ? v / cem : 0, h };
   }
@@ -1033,6 +1096,18 @@
       const pr = /(\d{1,3}) ?(mes|meses|anos?)\b/.exec(s), n = pr ? Math.min(60, +pr[1] * (/ano/.test(pr[2]) ? 12 : 1)) : /\b(um|1) ano\b/.test(s) ? 12 : 12, v = preco() || nums[0], r = rende(v, Math.max(1, n), tx), tm = n === 12 ? "1 ano" : n === 1 ? "1 mês" : n % 12 ? `${n} meses` : `${n / 12} anos`;
       return { v: r.cdi, rot: `${R$(v)} em ${tm}, no CDB`, fala: `${R$(v)} em ${tm} rendem perto de ${R$(r.cdi)} em um CDB de 100% do CDI ou no Tesouro Selic, já sem o imposto. Na poupança, ${R$(r.poup)}.`, linhas: [["CDB ou Tesouro Selic", r.cdi], ["Poupança", r.poup]], ver: { a: "verSobra", id: String(v), nome: "Comparar" } };
     }
+    if (eh(/\b(inflacao|ipca|inpc)\b/)) {
+      const p = precosDe(D), a = subiu(p.ipca, 12), c = subiu(p.comida, 12), P = v => fmtHoras(Math.round(v * 1000) / 10) + "%";
+      if (a) return { v: cent(100 * (1 + a.v)), rot: "O que custava R$\u00a0100 há um ano", fala: `Os preços subiram ${P(a.v)} em 12 meses, até ${nomeMes(a.ate)}.${c ? ` A comida ${c.v < 0 ? "caiu" : "subiu"} ${P(Math.abs(c.v))}.` : ""}`, ver: { a: "ir", id: "precos", nome: "Ver os preços" } };
+    }
+    if (eh(/\bsalario minimo\b/)) {
+      const m = dia.slice(0, 7), l = [...precosDe(D).minimo.map(x => x[0]), ...Object.keys(MINIMO)].filter(x => x.slice(0, 4) === m.slice(0, 4)), v = MINIMO[m.slice(0, 4) + "-01"] || (precosDe(D).minimo.find(x => x[0] === l[l.length - 1]) || [0, 0])[1], q = Object.entries(MINIMO).find(([x]) => x > m);
+      if (v) return { v, rot: `Salário mínimo de ${m.slice(0, 4)}`, fala: `O salário mínimo de ${m.slice(0, 4)} é ${R$(v)}.${q ? ` Em ${nomeMes(q[0])}, passa para ${R$(q[1])}.` : ""}` };
+    }
+    if (eh(/\bjuros?\b/) && eh(/\b(cartao|rotativo|fatura|cheque especial|emprestimo|credito)\b/)) {
+      const p = precosDe(D), q = eh(/cheque especial/) ? ["cheque", "do cheque especial"] : eh(/emprestimo|credito pessoal/) && !eh(/cartao/) ? ["credito", "do empréstimo pessoal"] : ["rotativo", "do cartão, para quem não paga a fatura inteira,"], x = p[q[0]][p[q[0]].length - 1];
+      if (x) return { fala: `Na média do Brasil, os juros ${q[1]} são de ${fmtHoras(x[1])}% ao mês, em ${nomeMes(x[0])}.`, ver: { a: "ir", id: "precos", nome: "Comparar" } };
+    }
     if (eh(/\b(dolar|euro)\b/)) {
       const q = eh(/\beuro\b/) ? "euro" : "dolar", x = moeda(tx[q]), nome = q === "euro" ? "euro" : "dólar";
       return x ? { v: x.hoje, rot: `1 ${nome}, em ${dm(x.dia)}`, fala: `O ${nome} estava em ${R$(cent(x.hoje))} em ${dm(x.dia)}, pelo Banco Central. Em 12 meses, ele ${x.mudou >= 0 ? "subiu" : "caiu"} ${fmtHoras(Math.round(Math.abs(x.mudou) * 1000) / 10)}%.`, ver: { a: "ir", id: "sobra", nome: "Ver o gráfico" } } : { fala: `Ainda não li a cotação do ${nome}. Abra Sobrou dinheiro com internet.`, ver: { a: "ir", id: "sobra", nome: "Abrir" } };
@@ -1111,7 +1186,7 @@
       const p = periodoDe(s, dia), v = p ? soma(D.metas, x => soma(x.hist.filter(h => h.d >= p.de && h.d <= p.ate), h => h.v)) : soma(D.metas.filter(x => !x.feita), x => resta(x)), l = D.metas.filter(x => !x.feita).map(x => [caps(nomeDe(x)), p ? soma(x.hist.filter(h => h.d >= p.de && h.d <= p.ate), h => h.v) : resta(x)]).filter(x => x[1]);
       return { v, rot: p ? caps(p.nome) : "Guardado nas metas", fala: p ? (v > 0 ? `${caps(p.nome)}, você guardou ${R$(v)}.` : `Nada guardado ${p.nome}.`) : v > 0 ? `Você tem ${R$(v)} guardados, em ${l.length === 1 ? "1 meta" : l.length + " metas"}.` : "Ainda não tem nada guardado nas metas.", linhas: l.slice(0, 6), ver: { a: "ir", id: "metas", nome: "Ver as metas" } };
     }
-    if (eh(/\b(por|minha|uma|cada|da) hora\b/) && D.sal.bruto) { const h = D.sal.bruto / D.sal.divisor; return { v: cent(h), rot: "A hora normal", fala: `A sua hora normal é ${R$(cent(h))}. A 100%, ${R$(cent(h * 2))}. A 70%, ${R$(cent(h * 1.7))}. Tudo antes dos descontos.`, linhas: [["Hora normal", cent(h)], ["Hora a 70%", cent(h * 1.7)], ["Hora a 100%", cent(h * 2)]] }; }
+    if (eh(/\b(por|minha|uma|cada|da) hora\b/) && D.sal.bruto) { const h = horaEm(D.sal, dia); return { v: cent(h), rot: "A hora normal", fala: `A sua hora normal é ${R$(cent(h))}. A 100%, ${R$(cent(h * 2))}. A 70%, ${R$(cent(h * 1.7))}. Tudo antes dos descontos.`, linhas: [["Hora normal", cent(h)], ["Hora a 70%", cent(h * 1.7)], ["Hora a 100%", cent(h * 2)]] }; }
     if (eh(/\b(por|um|cada) dia\b/) && eh(/ganho|recebo|vale/)) { const x = trabalho(D, 1, dia); if (x) return { v: x.um, rot: "Um dia normal, limpo", fala: `Um dia normal dá ${R$(x.um)} limpos. Um dia a 100%, ${R$(x.cem)}.`, linhas: [["Dia normal", x.um], [`Dia a 100%, ${fmtHoras(x.h)} h`, x.cem]] }; }
     if (eh(/\b(horas? extras?|extras?|quantas horas)\b/)) {
       const im = MESN.findIndex(n => new RegExp("\\b" + n + "\\b").test(s)), f = im >= 0 ? folhaDoDia(D, (p2(im + 1) < m.slice(5) && +m.slice(5) - im > 6 ? +m.slice(0, 4) + 1 : m.slice(0, 4)) + "-" + p2(im + 1) + "-01") : folhaDoDia(D, dia), c = folha(D, f), pr = periodo(D, f), v = extrasDe(c);
@@ -1200,7 +1275,16 @@
 
   /* ---------- dinheiro que sobrou ---------- */
   /** Taxas do Banco Central em 23/12/2026, para quando o app ainda não conseguiu ler as de hoje. */
-  const BASE = { dia: "2026-12-23", selic: 13.75, cdi: 13.65, poup: 0.6694, dolar: [], euro: [] };
+  const BASE = { dia: "2026-12-23", selic: 13.75, cdi: 13.65, poup: 0.6694, dolar: [], euro: [], precos: { em: "2026-12-28", minimo: [["2025-12", 1518], ["2026-12", 1621]],
+    ipca: [["2025-12", 0.33], ["2026-01", 0.33], ["2026-02", 0.7], ["2026-03", 0.88], ["2026-04", 0.67], ["2026-05", 0.58], ["2026-06", 0.16], ["2026-07", 0.07], ["2026-08", -0.32], ["2026-09", 0.82], ["2026-10", 0.14], ["2026-11", 0.36]],
+    inpc: [["2025-12", 0.21], ["2026-01", 0.39], ["2026-02", 0.56], ["2026-03", 0.91], ["2026-04", 0.81], ["2026-05", 0.65], ["2026-06", 0.14], ["2026-07", -0.01], ["2026-08", -0.32], ["2026-09", 0.82], ["2026-10", 0.22], ["2026-11", 0.41]],
+    comida: [["2025-12", 0.27], ["2026-01", 0.23], ["2026-02", 0.26], ["2026-03", 1.56], ["2026-04", 1.34], ["2026-05", 1.33], ["2026-06", -0.24], ["2026-07", -0.67], ["2026-08", -0.34], ["2026-09", 0.83], ["2026-10", 1.04], ["2026-11", 1.7]],
+    casa: [["2025-12", -0.33], ["2026-01", -0.11], ["2026-02", 0.3], ["2026-03", 0.22], ["2026-04", 0.63], ["2026-05", 1.22], ["2026-06", 0.63], ["2026-07", 0.99], ["2026-08", -1.87], ["2026-09", 2.31], ["2026-10", -0.51], ["2026-11", 0.31]],
+    roupa: [["2025-12", 0.45], ["2026-01", -0.25], ["2026-02", 0.16], ["2026-03", 0.46], ["2026-04", 0.52], ["2026-05", 0.62], ["2026-06", 0.17], ["2026-07", -0.66], ["2026-08", 0.12], ["2026-09", 0.71], ["2026-10", 0.38], ["2026-11", -0.09]],
+    transporte: [["2025-12", 0.74], ["2026-01", 0.6], ["2026-02", 0.74], ["2026-03", 1.64], ["2026-04", 0.06], ["2026-05", -0.46], ["2026-06", 0.17], ["2026-07", 0.05], ["2026-08", -0.86], ["2026-09", 0.89], ["2026-10", -0.59], ["2026-11", -0.37]],
+    saude: [["2025-12", 0.52], ["2026-01", 0.7], ["2026-02", 0.59], ["2026-03", 0.42], ["2026-04", 1.16], ["2026-05", 0.9], ["2026-06", 0.23], ["2026-07", 0.4], ["2026-08", 0.23], ["2026-09", 0.08], ["2026-10", 0.09], ["2026-11", -0.31]],
+    pessoal: [["2025-12", 0.36], ["2026-01", 0.41], ["2026-02", 0.33], ["2026-03", 0.65], ["2026-04", 0.35], ["2026-05", 0.41], ["2026-06", 0.25], ["2026-07", 0.22], ["2026-08", 1.3], ["2026-09", 0.26], ["2026-10", 0.36], ["2026-11", 0.63]],
+    credito: [["2026-11", 6.79]], cheque: [["2026-11", 7.52]], parcelado: [["2026-11", 9.28]], rotativo: [["2026-11", 15.31]] } };
   /** Imposto de Renda sobre o que rendeu, pelo tempo aplicado. */
   const irDe = dias => (dias <= 180 ? 0.225 : dias <= 360 ? 0.2 : dias <= 720 ? 0.175 : 0.15);
   /** Quanto rende, já sem o imposto: poupança, e CDB ou Tesouro Selic a 100% do CDI. "meses" vai de 1 em diante. */
@@ -1482,8 +1566,159 @@
     });
     return novos;
   }
-  /** Avisos que ainda vão tocar, em data e hora do celular. */
-  function avisos(D, dia, horaAgora) {
+  /* ---------- os agentes ---------- */
+  /** Um para cada assunto: id, nome e o que ele faz. */
+  const AGENTES = [["gastos", "Gastos", "Confere cada compra e o ritmo do mês"], ["contas", "Contas", "Cuida do que vence e de quem ficou de devolver"], ["salario", "Salário", "Acompanha as horas extras e o que vai cair"], ["metas", "Metas", "Vê se cada meta chega na data"], ["compras", "Compras", "Diz quando cada desejo cabe"], ["previsao", "Previsão", "Olha os próximos 60 dias, um por um"]];
+  const RS = v => (v < 0 ? "−" : "") + "R$\u00a0" + fmt(Math.abs(v)), diaDe = d => +d.slice(8) + " de " + MESES[+d.slice(5, 7) - 1], quantos = (n, um, varios) => n + " " + (n === 1 ? um : varios), listaDe = l => l.join(", ").replace(/, ([^,]*)$/, " e $1");
+  const emDias = (dia, d) => { const n = diasEntre(dia, d); return n === 0 ? "hoje" : n === 1 ? "amanhã" : `em ${n} dias`; };
+  /** Contas em débito automático que já venceram e ainda não foram anotadas. O id do gasto é sempre o mesmo, para dois aparelhos não anotarem duas vezes. */
+  function debitos(D, dia) {
+    const m = dia.slice(0, 7);
+    return [somaMes(m, -1), m].reduce((l, x) => l.concat(contasDe(D, x)), []).filter(c => c.auto && !c.gasto && c.data >= c.auto && c.data <= dia && c.pulou !== c.mes)
+      .map(c => ({ id: `au-${c.id}-${c.mes}`, nome: c.nome, valor: c.valor, data: c.data, cat: c.cat, conta: c.id, cm: c.mes }));
+  }
+  /**
+   * O que cada agente achou. São as mesmas contas do resto do app, sem internet e sem chute: quem não tem o que dizer fica quieto.
+   * Um achado tem k (a chave, para não repetir), p (o peso), tom (urgente, olho, bom ou ideia), t (o título), d (o texto), v (um desenho) e a (os botões: nome, ação e id).
+   * "leve" deixa de fora as contas demoradas: é para os avisos.
+   */
+  function agentes(D, dia, { hora = "12:00", livre = totais(D).livre, tx = BASE, esconde = false, leve = false } = {}) {
+    const m = dia.slice(0, 7), h = +dia.slice(8), n = ultimoDia(m), mes = MESES[+m.slice(5) - 1], r = {}, soltos = D.gastos.filter(g => !g.conta && g.data <= dia), nome = x => (esconde && x.segredo ? "uma meta surpresa" : x.nome);
+    AGENTES.forEach(([id]) => { r[id] = { l: [], olhou: "", calmo: "" }; });
+    const ach = (ag, k, p, tom, t, d, a = [], v = null) => r[ag].l.push({ ag, k: ag + ":" + k, p, tom, t: t[0].toUpperCase() + t.slice(1), d, a, v });
+
+    // Gastos
+    {
+      const doMes = soltos.filter(g => g.data.startsWith(m)), antes = [1, 2, 3].map(i => somaMes(m, -i)).filter(y => soltos.some(g => g.data.startsWith(y))), iguais = {};
+      r.gastos.olhou = `${quantos(doMes.length, "gasto", "gastos")} de ${mes}${antes.length ? ` e ${antes.length === 1 ? "o mês" : `os ${antes.length} meses`} de antes` : ""}`;
+      soltos.filter(g => diasEntre(g.data, dia) <= 20 && g.valor >= 5).forEach(g => { const c = simples(g.nome) + "|" + g.valor + "|" + g.data; (iguais[c] = iguais[c] || []).push(g); });
+      Object.values(iguais).filter(l => l.length > 1).slice(0, 2).forEach(l => ach("gastos", "rep" + l[l.length - 1].id, 86, "olho", `${l[0].nome} aparece ${l.length} vezes no mesmo dia`, `São ${l.length} de ${RS(l[0].valor)} em ${diaDe(l[0].data)}. Se foi anotado sem querer, dá para tirar um.`, [["Tirar um", "agTira", l[l.length - 1].id], ["Está certo", "agCerto"]]));
+      const mesFoi = gastosDia(D, m);
+      if (D.limite && mesFoi) {
+        const fim = cent(mesFoi / h * n), v = { t: "limite", foi: mesFoi, fim, lim: D.limite };
+        if (mesFoi > D.limite) ach("gastos", "lim" + m, 82, "urgente", `Passou ${RS(cent(mesFoi - D.limite))} do limite de ${mes}`, `Foram ${RS(mesFoi)} no dia a dia, e o limite é de ${RS(D.limite)}.${n - h ? ` ${n - h === 1 ? "Falta 1 dia" : `Faltam ${n - h} dias`} para o mês fechar.` : ""}`, [["Ver os limites", "ir", "limites"], ["Mudar o limite", "limite"]], v);
+        else if (h >= 5 && h < n && fim > D.limite * 1.03) ach("gastos", "rit" + m, 74, "olho", `No ritmo de hoje, ${mes} passa do limite`, `Fecha perto de ${RS(Math.round(fim))}, ${RS(Math.round(fim - D.limite))} acima. Para caber, são até ${RS(Math.max(0, cent((D.limite - mesFoi) / (n - h))))} por dia.`, [["Ver os limites", "ir", "limites"], ["Ver o gráfico", "ir", "graficos"]], v);
+        else if (h >= 5) ach("gastos", "rit" + m, 24, "bom", `${mes} vai fechar dentro do limite`, `Perto de ${RS(Math.round(Math.max(fim, mesFoi)))}, ${RS(Math.round(Math.max(0, D.limite - Math.max(fim, mesFoi))))} abaixo.`, [["Ver o gráfico", "ir", "graficos"]], v);
+      }
+      Object.entries(D.tetos).map(([c, t]) => ({ c, t, v: soma(D.gastos.filter(g => g.cat === c && g.data.startsWith(m)), g => g.valor) })).filter(x => x.v > x.t).slice(0, 2).forEach(x => ach("gastos", "teto" + x.c + m, 73, "olho", `${x.c} passou do limite dela`, `Foram ${RS(x.v)}, e o limite é de ${RS(x.t)}.`, [["Ver os gastos", "agCat", x.c], ["Mudar o limite", "teto", x.c]], { t: "limite", foi: x.v, fim: x.v, lim: x.t }));
+      if (antes.length >= 2 && h >= 7) CATEGORIAS.map(c => { const ate = y => soma(soltos.filter(g => g.cat === c && g.data.startsWith(y) && +g.data.slice(8) <= h), g => g.valor); return { c, v: ate(m), normal: cent(soma(antes, ate) / antes.length) }; })
+        .filter(x => x.normal > 0 && x.v > x.normal * 1.3 && x.v - x.normal >= 40).sort((a, b) => b.v - b.normal - a.v + a.normal).slice(0, 2)
+        .forEach((x, i) => ach("gastos", "cat" + x.c + m, 68 - i * 10, "olho", `${x.c} está ${Math.round((x.v / x.normal - 1) * 100)}% acima do seu normal`, `Até este dia do mês, a média dos últimos ${antes.length} meses era de ${RS(x.normal)}.`, [["Ver os gastos", "agCat", x.c], [D.tetos[x.c] ? "Mudar o limite" : "Pôr um limite", "teto", x.c]], { t: "dupla", l: [["Normal", x.normal], ["Agora", x.v]] }));
+      const pq = pequenos(D, m), ult = soltos.reduce((u, g) => (g.data > u ? g.data : u), "");
+      if (pq.n >= 6 && pq.v >= 80) ach("gastos", "peq" + m, 36, "ideia", `${pq.n} compras pequenas somam ${RS(pq.v)}`, `Cada uma foi de até R$\u00a030,00. A que mais pesou: ${pq.nomes[0].nome}, com ${RS(pq.nomes[0].v)}.`, [["Ver no resumo do mês", "verResumo", m]]);
+      if (soltos.length >= 10 && ult && diasEntre(ult, dia) >= 3) ach("gastos", "nada" + ult, 62, "olho", `Nada anotado há ${diasEntre(ult, dia)} dias`, "Se gastou, dá para anotar tudo de uma vez: uma compra em cada linha.", [["Anotar vários", "varios"], ["Não gastei", "agCerto"]]);
+      r.gastos.calmo = "Nada fora do normal nos seus gastos.";
+    }
+
+    // Contas: o que vence e quem ficou de devolver
+    {
+      const deste = contasDe(D, m), falta = [...contasDe(D, somaMes(m, -1)).filter(c => diasEntre(c.data, dia) <= 40), ...deste].filter(c => !c.gasto && c.data < dia && !(c.auto && c.data >= c.auto)), vem = [...deste, ...contasDe(D, somaMes(m, 1))].filter(c => !c.gasto && c.data >= dia).sort((a, b) => (a.data < b.data ? -1 : 1)), perto = vem.filter(c => diasEntre(dia, c.data) <= 7), devo = D.deve.filter(x => devem(x) > 0);
+      r.contas.olhou = [D.contas.length ? quantos(D.contas.length, "conta fixa", "contas fixas") : "", devo.length ? quantos(devo.length, "pessoa que deve", "pessoas que devem") : ""].filter(Boolean).join(" e ") || "se algum gasto se repete todo mês";
+      falta.slice(0, 3).forEach(c => ach("contas", "venc" + c.id + c.mes, 95, "urgente", `${c.nome} venceu em ${diaDe(c.data)}`, `São ${RS(c.valor)}, ainda sem o pagamento anotado.`, [["Já paguei", "pagar", c.id + "@" + c.mes], ["Ver as contas", "ir", "contas"]]));
+      if (perto.length) {
+        const t = soma(perto, c => c.valor), cobre = livre >= t;
+        ach("contas", "perto" + perto[0].data, cobre ? 70 : 92, cobre ? "olho" : "urgente", perto.length === 1 ? `${perto[0].nome} vence ${emDias(dia, perto[0].data)}` : `${perto.length} contas vencem em até 7 dias`, `${perto.length === 1 ? RS(t) : `${listaDe(perto.map(c => c.nome))}: ${RS(t)} ao todo`}. ${cobre ? "O que está livre cobre." : `Faltam ${RS(cent(t - Math.max(0, livre)))} além do que está livre.`}`, [["Ver as contas", "ir", "contas"]]);
+      }
+      D.contas.forEach(c => {
+        const l = D.gastos.filter(g => g.conta === c.id).sort((a, b) => (a.cm < b.cm ? -1 : 1)), u = l[l.length - 1], a = l[l.length - 2];
+        if (u && a && diasEntre(u.data, dia) <= 45 && u.valor >= a.valor * 1.02 && u.valor - a.valor >= 1) ach("contas", "sub" + c.id + u.cm, 64, "olho", `${c.nome} subiu ${RS(cent(u.valor - a.valor))}`, `Foi de ${RS(a.valor)} para ${RS(u.valor)}. Em um ano, são ${RS(cent((u.valor - a.valor) * 12))} a mais.`, c.valor < u.valor ? [["Atualizar a conta", "editConta", c.id]] : [["Ver as contas", "ir", "contas"]], { t: "dupla", l: [["Antes", a.valor], ["Agora", u.valor]] });
+        if (c.vezes) { const fim = somaMes(c.desde, c.vezes - 1), f = mesesEntre(m, fim); if (f >= 0 && f <= 3 && c.vezes > 2) ach("contas", "fim" + c.id, 45, "bom", `${c.nome} acaba em ${MESES[+fim.slice(5) - 1]}`, `Depois da última parcela, sobram ${RS(c.valor)} por mês. Dá para mandar esse valor para uma meta.`, [["Guardar esse valor", "novoHabito"], ["Ver as contas", "ir", "contas"]]); }
+      });
+      parecemConta(D, dia).slice(0, 1).forEach(x => ach("contas", "repete" + x.k, 50, "ideia", `${x.nome} se repete todo mês`, `Aparece perto do dia ${x.dia}, e o último foi de ${RS(x.valor)}. Como conta fixa, o app avisa e já deixa o valor de fora.`, [["Virar conta fixa", "repetida", x.k]]));
+      devo.filter(x => x.volta && x.volta < dia).slice(0, 2).forEach(x => ach("contas", "deve" + x.id, 66, "olho", `${x.nome} ficou de devolver em ${diaDe(x.volta)}`, `Faltam ${RS(devem(x))}. A mensagem para lembrar já está pronta.`, [["Lembrar", "lembrar", x.id], ["Já pagou", "pagou", x.id]]));
+      r.contas.calmo = !D.contas.length ? "Nenhuma conta fixa ainda. Quando um gasto se repetir, eu aviso." : vem.length ? `Tudo em dia. A próxima é ${vem[0].nome}, ${emDias(dia, vem[0].data)}: ${RS(vem[0].valor)}.` : "Tudo em dia.";
+    }
+
+    // Salário
+    if (!D.sal.bruto) { r.salario.olhou = "se o salário já está no app"; ach("salario", "sem", 60, "ideia", "Coloque o seu salário", "Com ele, eu calculo os descontos, as horas extras e as datas de cada pagamento.", [["Colocar", "cfgSalario"]]); } else {
+      const f = folhaDoDia(D, dia), p = periodo(D, f), c = folha(D, f), hs = horas(dadosDaFolha(D, f)), sem = salario(D.sal, f, mesNovo(), tabelaDe(D, +f.slice(0, 4))).liquido, mais = cent(c.liquido - sem), fecha = diasEntre(dia, p.ate), marcou = [hs.h100 ? `${fmtHoras(hs.h100)} h a 100%` : "", hs.h70 ? `${fmtHoras(hs.h70)} h a 70%` : ""].filter(Boolean).join(" e "), dm = faltaMarcar(D, dia, hora);
+      r.salario.olhou = `a folha que fecha em ${diaDe(p.ate)}, os feriados e os pagamentos`;
+      if (dm) ach("salario", "marca" + dm, 90, "olho", `Trabalhou ${dm === dia ? "hoje" : "ontem"}?`, `${feriados(+dm.slice(0, 4))[dm] ? "Foi feriado" : "Foi domingo"}, ${diaDe(dm)}. Com um toque, ficam marcadas ${fmtHoras(D.sal.jornada[dataDe(dm).getDay()] || 8)} horas a 100%.`, [["Trabalhei", "trabalhei", dm], ["Não trabalhei", "naoTrabalhei", dm]]);
+      if (fecha <= 5) ach("salario", "fecha" + f, 78, "olho", `A folha fecha ${emDias(dia, p.ate)}`, `${marcou ? `Estão marcadas ${marcou}` : "Nenhuma hora extra marcada"}. Devem cair ${RS(c.resto)} em ${diaDe(c.dataR)}.`, [["Conferir os dias", "verDias", m]]);
+      else if (mais > 0) ach("salario", "extra" + f, 42, "bom", `As horas extras já somam ${RS(mais)}`, `São ${marcou}, já sem os descontos. Caem em ${diaDe(c.dataR)}.`, [["Ver os dias", "verDias", m], ["Simular mais", "simular"]]);
+      const pg = D.receb.filter(x => /-r$/.test(x.ref || "") && x.real != null && x.data <= dia && diasEntre(x.data, dia) <= 35).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+      if (pg) { const y = pg.ref.slice(0, 7), dif = cent(pg.real - folha(D, y).resto), w = D.sal.meses[y]; if (Math.abs(dif) >= 1 && !(w && w.hol) && !D.ui.nao.includes("hol" + y)) ach("salario", "dif" + y, dif < 0 ? 76 : 40, dif < 0 ? "olho" : "ideia", `O pagamento veio ${RS(Math.abs(dif))} ${dif < 0 ? "menor" : "maior"}`, `Em ${diaDe(pg.data)}, a conta do app dava ${RS(folha(D, y).resto)}. O holerite mostra onde está a diferença.`, [["Conferir o holerite", "conferir", y]], { t: "dupla", l: [["Esperado", folha(D, y).resto], ["Caiu", pg.real]] }); }
+      if (!leve) {
+        const alvo = D.metas.filter(x => !x.feita && x.alvo && cabeNa(D, x, dia) >= 20).sort((a, b) => cabeNa(D, a, dia) - cabeNa(D, b, dia))[0], fa = folhasAbertas(D, dia, 1)[0].f, v = alvo ? cabeNa(D, alvo, dia) : 0, g = alvo ? paraGanhar(D, v, fa, dia) : null;
+        if (g && g.chega && g.jeitos[0].dias.length <= 5) ach("salario", "ganha" + alvo.id + fa, 48, "ideia", `${nomeDias(g.jeitos[0].dias)} completam ${nome(alvo)}`, `Faltam ${RS(v)}. Trabalhando esses dias, caem ${RS(g.jeitos[0].mais)} a mais em ${diaDe(g.data)}, já sem os descontos.`, [["Ver os dias", "ganhar", v + "@" + fa]]);
+      }
+      if (D.sal.lei && divisorEm(D.sal, dia) < D.sal.divisor && !D.ui.leiVista) ach("salario", "lei", 38, "bom", "A sua hora extra vale mais", `Pela lei nova, o salário é dividido por ${divisorEm(D.sal, dia)} horas. A 100%, são ${RS(cent(D.sal.bruto / divisorEm(D.sal, dia) * 2))} por hora.`, [["Ver a conta", "verLei"]]);
+      const cai = entradas(D, dia, 3).sort((a, b) => (a.data < b.data ? -1 : 1))[0];
+      r.salario.calmo = cai ? `Tudo certo com a folha. O próximo dinheiro cai ${emDias(dia, cai.data)}: ${RS(cai.v)}.` : "Tudo certo com a folha.";
+    }
+
+    // Metas
+    {
+      const vivas = D.metas.filter(x => !x.feita), abertas = vivas.filter(x => x.alvo && cabeNa(D, x, dia) > 0), dev = habitosDevidos(D, dia), sep = sugestao(D, livre, deixar(D, m, dia), dia).filter(x => x.v > 0), tot = soma(sep, x => x.v), pl = abertas.length ? plano(D, dia) : { fim: {} };
+      r.metas.olhou = vivas.length ? `${quantos(vivas.length, "meta", "metas")} e o plano de cada pagamento` : "se já existe alguma meta";
+      if (!vivas.length) ach("metas", "sem", 40, "ideia", "Crie a primeira meta", "Uma dívida, uma viagem, uma reserva. Eu digo quanto separar em cada pagamento e quando ela fica pronta.", [["Criar uma meta", "novaMeta"]]);
+      dev.slice(0, 2).forEach(x => { const t = D.metas.find(y => y.id === x.id); ach("metas", "hab" + x.id + x.ref, 88, "olho", `Guarde ${RS(x.v)} em ${nome(t)}`, `É a parte combinada do pagamento de ${diaDe(x.data)}.`, [["Guardei", "guardei", x.id + "@" + x.ref], ["Pular desta vez", "pular", x.id + "@" + x.ref]]); });
+      if (tot >= 10 && !dev.length) ach("metas", "sep" + dia.slice(0, 7) + Math.round(tot), 72, "ideia", `Dá para separar ${RS(tot)} agora`, `As contas que faltam e o limite do mês já ficam de fora. Vai para ${listaDe(sep.slice(0, 3).map(x => nome(D.metas.find(y => y.id === x.id))))}.`, [["Separar", "separar"], ["Ver o plano", "plano"]]);
+      abertas.filter(x => x.ate && x.ate >= dia).forEach(x => {
+        const fim = pl.fim[x.id], pm = porMes(x, dia), ano = d => (d.slice(0, 4) === dia.slice(0, 4) || diasEntre(dia, d) < 300 ? diaDe(d) : `${diaDe(d)} de ${d.slice(0, 4)}`);
+        if (!fim || fim > x.ate) ach("metas", "tarde" + x.id + m, 76, "olho", `${nome(x)} vai passar da data`, `${fim ? `No plano de hoje, fica pronta em ${ano(fim)}, e a data é ${ano(x.ate)}` : `A data é ${ano(x.ate)}`}. Para chegar a tempo, são ${RS(pm)} por mês.`, [["Ver a meta", "verMeta", x.id], ["Ver o plano", "plano"]], { t: "meta", foi: x.guardado, alvo: x.alvo });
+        else ach("metas", "ok" + x.id + m, 28, "bom", `${nome(x)} chega a tempo`, `Fica pronta em ${ano(fim)}, e a data é ${ano(x.ate)}.`, [["Ver a meta", "verMeta", x.id]], { t: "meta", foi: x.guardado, alvo: x.alvo });
+      });
+      vivas.filter(x => x.alvo).forEach(x => {
+        const fl = cabeNa(D, x, dia), ult = x.hist.reduce((u, y) => (y.v > 0 && y.d > u ? y.d : u), "");
+        if (!fl) ach("metas", "feita" + x.id, 58, "bom", `${nome(x)} está completa`, "Quando usar o dinheiro, conclua a meta para ela sair da lista.", [["Concluir", "concluir", x.id]]);
+        else if (x.guardado >= x.alvo * 0.9) ach("metas", "quase" + x.id, 65, "bom", `Faltam só ${RS(fl)} para ${nome(x)}`, `Já são ${Math.floor(x.guardado / x.alvo * 100)}% da meta.`, [["Guardar", "guardar", x.id]], { t: "meta", foi: x.guardado, alvo: x.alvo });
+        else if (ult && diasEntre(ult, dia) >= 45 && !x.hab) ach("metas", "parada" + x.id + ult, 44, "olho", `${nome(x)} está parada há ${diasEntre(ult, dia)} dias`, `Faltam ${RS(fl)}. Guardar um pouco em cada pagamento faz ela andar sozinha.`, [["Guardar", "guardar", x.id], ["Guardar todo mês", "convite", x.id]]);
+      });
+      const cst = D.metas.find(x => virouCostume(D, x, dia));
+      if (cst) ach("metas", "cost" + cst.id, 46, "ideia", `Guardar todo mês em ${nome(cst)}?`, "Você já guardou mais de uma vez. Como hábito, o app lembra e faz a conta em cada pagamento.", [["Ver como fica", "convite", cst.id], ["Agora não", "agCerto"]]);
+      const sg = segura(D, dia, cent(Math.max(0, livre) + soma(D.metas, resta)));
+      if (sg && sg.media >= 100) ach("metas", "res" + m, sg.meses < 1 ? 41 : 26, sg.meses < 1 ? "olho" : "ideia", `O que você tem cobre ${sg.meses < 1 ? "menos de um mês" : `${sg.meses.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${sg.meses < 2 ? "mês" : "meses"}`} de gastos`, `Pela sua média de ${RS(sg.media)} por mês, juntando o livre e o guardado. É comum mirar uma reserva de 3 a 6 meses.`, [["Ver onde guardar", "ir", "sobra"]]);
+      r.metas.calmo = "As metas estão no caminho.";
+    }
+
+    // Compras
+    {
+      const parc = D.contas.filter(c => c.vezes).map(c => ({ c, n: Math.max(0, c.vezes - Math.max(0, mesesEntre(c.desde, m)) - (D.gastos.some(g => g.conta === c.id && g.cm === m) ? 1 : 0)) })).filter(x => x.n), im = impulsos(D, m);
+      r.compras.olhou = listaDe([D.desejos.length ? quantos(D.desejos.length, "desejo", "desejos") : "", parc.length ? quantos(parc.length, "compra parcelada", "compras parceladas") : "", "as compras por impulso"].filter(Boolean));
+      if (!D.desejos.length) ach("compras", "sem", 12, "ideia", "Tem alguma coisa em vista?", "Ponha na lista de desejos. Eu digo o dia em que cabe sem mexer nas contas e no limite.", [["Colocar um desejo", "novoDesejo"]]);
+      if (!leve) D.desejos.slice(0, 6).map(x => ({ x, q: posso(D, x.valor, 1, dia) })).sort((a, b) => b.q.cabe - a.q.cabe || a.x.valor - b.x.valor).slice(0, 3).forEach(({ x, q }, i) => {
+        if (q.cabe) ach("compras", "cabe" + x.id, 56 - i, "bom", `${x.nome} cabe hoje`, `São ${RS(x.valor)} à vista, sem mexer nas contas nem no limite. ${q.metas.length ? (q.metas.length === 1 ? "Uma meta fica" : `${q.metas.length} metas ficam`) + " para mais tarde." : "Nenhuma meta atrasa."}`, [["Ver a conta", "verDesejo", x.id]]);
+        else if (q.quando) ach("compras", "quando" + x.id + q.quando, 37 - i, "ideia", `${x.nome} cabe em ${diaDe(q.quando)}`, `Hoje faltam ${RS(cent(x.valor - Math.max(0, q.folga)))}. Nesse dia, dá para comprar à vista sem mexer nas contas nem no limite.`, [["Ver a conta", "verDesejo", x.id]]);
+      });
+      D.desejos.filter(x => x.fipe && x.fipe.antes && Math.abs(x.valor - x.fipe.antes) >= 1).slice(0, 2).forEach(x => { const dif = cent(x.valor - x.fipe.antes); ach("compras", "fipe" + x.id + x.fipe.ref, dif < 0 ? 57 : 52, dif < 0 ? "bom" : "olho", `${x.nome} ${dif < 0 ? "baixou" : "subiu"} ${RS(Math.abs(dif))} na FIPE`, `Era ${RS(x.fipe.antes)} e agora é ${RS(x.valor)}, na tabela de ${x.fipe.ref}.`, [["Ver o desejo", "ir", "desejos"]], { t: "dupla", l: [["Antes", x.fipe.antes], ["Agora", x.valor]] }); });
+      if (im.n >= 2) ach("compras", "imp" + m + im.n, 54, "olho", `${im.n} compras por impulso somam ${RS(im.v)}`, `A maior foi ${im.l[0].nome}, de ${RS(im.l[0].valor)}.`, [["Ver no resumo do mês", "verResumo", m]]);
+      if (parc.length) { const v = soma(parc, x => x.n * x.c.valor), fim = parc.map(x => somaMes(x.c.desde, x.c.vezes - 1)).sort().pop(); ach("compras", "parc" + m, 32, "ideia", `Ainda faltam ${RS(v)} em parcelas`, `${parc.length === 1 ? "É 1 compra parcelada" : `São ${parc.length} compras parceladas`}. A última parcela é em ${MESES[+fim.slice(5) - 1]} de ${fim.slice(0, 4)}.`, [["Ver as parcelas", "ir", "contas"]]); }
+      r.compras.calmo = "Nenhuma compra pede atenção agora.";
+    }
+
+    // Previsão
+    {
+      const l = previsao(D, dia, 60, livre), min = l.slice(1).reduce((a, x) => (x.v < a.v ? x : a)), fim = l[60], cai = l.find(x => x.data > min.data && x.entra), v = { t: "linha", l: l.map(x => x.v), min: l.indexOf(min), dias: [dia, min.data, fim.data] }, temPlano = D.sal.bruto || D.receb.some(x => x.real == null);
+      r.previsao.olhou = `os 60 dias até ${diaDe(fim.data)}`;
+      if (!temPlano) ach("previsao", "sem", 14, "ideia", "Falta saber o que vai cair", "Com o seu salário ou um recebimento, eu mostro quanto vai ter em cada dia.", [["Colocar o salário", "cfgSalario"]]);
+      else if (livre < 1 && l.some(x => x.entra)) { const e = l.find(x => x.entra); ach("previsao", "nada" + e.data, D.receb.some(x => x.real != null) ? 75 : 27, "olho", `Nada livre até ${diaDe(e.data)}`, `É quando devem entrar ${RS(e.entra)}${e.nomes.length ? `, de ${listaDe(e.nomes)}` : ""}.`, [["Ver no Painel", "ir", "inicio"]], v); }
+      else if (min.v < 1) ach("previsao", "zero" + min.data.slice(0, 7), 94, "urgente", `O dinheiro livre acaba em ${diaDe(min.data)}`, `Contando as contas e o limite do mês${cai ? `, só volta a subir em ${diaDe(cai.data)}` : ""}. Dá para simular gastar menos ou trabalhar mais um dia.`, [["Simular", "ir", "futuro"], ["Ver no Painel", "ir", "inicio"]], v);
+      else if (min.v < 200) ach("previsao", "aperta" + min.data.slice(0, 7), 75, "olho", `O dia mais apertado é ${diaDe(min.data)}`, `Devem estar livres ${RS(min.v)}${cai ? `, antes de cair ${listaDe(cai.nomes)} em ${diaDe(cai.data)}` : ""}.`, [["Simular", "ir", "futuro"], ["Ver no Painel", "ir", "inicio"]], v);
+      else ach("previsao", "folga" + min.data.slice(0, 7), 25, "bom", `Nenhum dia aperta até ${diaDe(fim.data)}`, `No mais baixo, ${diaDe(min.data)}, ainda devem estar livres ${RS(min.v)}.`, [["Ver no Painel", "ir", "inicio"]], v);
+      const sobra = cent(livre - deixar(D, m, dia)), quieto = D.metas.filter(x => !x.feita && !x.onde && resta(x) >= 300).sort((a, b) => resta(b) - resta(a))[0];
+      if (sobra >= 100 && !D.metas.some(x => !x.feita && x.alvo && cabeNa(D, x, dia) > 0)) ach("previsao", "parado" + m, 34, "ideia", `${RS(sobra)} estão livres, sem uso marcado`, `Em um CDB de 100% do CDI, renderiam perto de ${RS(rende(sobra, 1, tx).cdi)} em um mês, já sem o imposto. Se você tiver interesse, veja as opções.`, [["Ver as opções", "verSobra", sobra]]);
+      if (quieto) ach("previsao", "onde" + quieto.id, 39, "ideia", `Onde está o dinheiro de ${nome(quieto)}?`, `São ${RS(resta(quieto))}. Se estiver parado na conta, em um CDB de 100% do CDI renderia perto de ${RS(rende(resta(quieto), 1, tx).cdi)} por mês.`, [["Dizer onde está", "guardeiEm", quieto.id], ["Comparar", "verSobra", resta(quieto)]]);
+      const dt = comDinheiro(D).filter(x => x.data > dia && diasEntre(dia, x.data) <= 60).sort((a, b) => (a.data < b.data ? -1 : 1))[0];
+      if (dt) ach("previsao", "data" + dt.id, 30, "bom", `${dt.nome} é ${emDias(dia, dt.data)}`, `${RS(dt.v)} já ficam reservados para ela. Na véspera, devem estar livres ${RS(l[diasEntre(dia, dt.data) - 1].v)}.`, [["Ver a data", "verData", dt.id]]);
+      r.previsao.calmo = "Nenhum aperto à vista.";
+    }
+    AGENTES.forEach(([id]) => r[id].l.sort((a, b) => b.p - a.p));
+    return r;
+  }
+  /** Tudo que os agentes acharam, do mais para o menos importante, sem o que a pessoa já dispensou. */
+  const achados = (D, dia, r) => AGENTES.reduce((l, [id]) => l.concat(r[id].l), []).filter(x => !(D.ui.fora[x.k] > dia)).sort((a, b) => b.p - a.p);
+  /** O relatório dos agentes: toda segunda, ou todo dia, só quando algum deles achou algo que pede atenção. */
+  function avisosDosAgentes(D, dia) {
+    const todo = D.avisos.agentes === 7, l = [];
+    if (D.avisos.agentes && (D.receb.length || D.gastos.length)) for (let i = 0, d = todo ? dia : somaDias(segundaDe(dia), segundaDe(dia) < dia ? 7 : 0); i < (todo ? 4 : 2); i++, d = somaDias(d, todo ? 1 : 7)) {
+      const x = achados(D, d, agentes(D, d, { hora: "09:00", esconde: true, leve: true })).filter(y => y.p >= 60);
+      if (x.length) l.push({ data: d, hora: D.avisos.horaR, tela: "agentes", titulo: x.length === 1 ? "Os agentes acharam 1 coisa" : `Os agentes acharam ${x.length} coisas`, texto: x.slice(0, 2).map(y => y.t.replace(/[^?]$/, "$&.")).join(" ") });
+    }
+    return l;
+  }
+  /** Avisos que ainda vão tocar, em data e hora do celular. "dosAgentes" é o relatório já pronto: refazer ele a cada toque seria lento. */
+  function avisos(D, dia, horaAgora, dosAgentes) {
     const porDia = {}, lista = [], sep = {};
     plano(D, dia).passos.forEach(p => { if (p.entra) sep[p.data] = soma(p.separa, x => x.v); });
     D.receb.filter(r => r.real == null).forEach(r => { (porDia[r.data] = porDia[r.data] || []).push(r); });
@@ -1500,6 +1735,7 @@
     if (D.avisos.contas) {
       for (let m = dia.slice(0, 7), i = 0; i < 4; i++, m = somaMes(m, 1)) {
         contasDe(D, m).filter(c => !c.gasto).forEach(c => {
+          if (c.auto && c.data >= c.auto) { lista.push({ data: c.data, hora: D.avisos.horaR, tela: "contas", titulo: "Sai hoje: " + c.nome, texto: `R$ ${fmt(c.valor)}, em débito automático. O app já deixa anotado.` }); return; }
           lista.push({ data: c.data, hora: D.avisos.horaR, tela: "contas", botao: "Paguei", acao: `pagar:${c.id}@${m}`, titulo: "Vence hoje: " + c.nome, texto: `R$ ${fmt(c.valor)}. Pagou? Marque no app.` });
           lista.push({ data: somaDias(c.data, 1), hora: D.avisos.horaR, tela: "contas", botao: "Paguei", acao: `pagar:${c.id}@${m}`, titulo: "Pagou a conta?", texto: `${c.nome} venceu ontem: R$ ${fmt(c.valor)}.` });
         });
@@ -1520,6 +1756,7 @@
     }
     if (D.avisos.mes && (D.receb.length || D.gastos.length)) for (let i = 0, m = dia.slice(0, 7); i < 3; i++) { const foi = m; m = somaMes(m, 1); lista.push({ data: m + "-01", hora: D.avisos.horaR, tela: "mes", titulo: `Como foi ${MESES[+foi.slice(5) - 1]}?`, texto: "Veja quanto entrou, saiu e foi guardado." }); }
     if (D.avisos.semana && (D.receb.length || D.gastos.length)) for (let i = 0; i < 3; i++) lista.push(avisoDaSemana(D, somaDias(segundaDe(dia), 7 * i), !i));
+    lista.push(...(dosAgentes || avisosDosAgentes(D, dia)));
     // no fim do dia, só se nada foi anotado nele
     if (D.avisos.dia) for (let i = 0, d = dia; i < 7; i++, d = somaDias(d, 1)) if (!D.gastos.some(g => g.data === d && !g.conta)) lista.push({ data: d, hora: D.avisos.horaD, tela: "gasto", titulo: "Gastou alguma coisa hoje?", texto: "Anote agora, enquanto lembra. Se não gastou, melhor ainda." });
     const agora = dia + horaAgora;
@@ -1626,7 +1863,7 @@
     ALIQUOTAS, TABELA, IR, CATEGORIAS, MESES, DIAS, JORNADA,
     cent, soma, fmt, fmtHoras, valor,
     iso, dataDe, ehData, somaDias, diasEntre, somaMes, mesesEntre, ultimoDia, noMes, nomeMes, feriados, diasDoMes,
-    inss, irrf, horas, salario, horasDe, folha, mudaDepois, mudaRegra, periodo, folhaDoDia, dadosDaFolha, diasDaFolha, decimo, ferias, fgtsEm, alvoEm, partesDe, acertaAlvo, pagarParte, desfazParte, mesNovo, inicial, migrar, FORMATO, canon, tabelaDe, porHoje, lerGasto, lerVarias, rachar, nomesDe, paraConta, daConta, usaCats, MAXCATS, BASICAS, NOME_CAT, juntarDados, temDados, BASE, CAMBIO, irDe, rende, moeda, troca, lerFala, lerExtra, entradas, previsao, posso, porCategoria, ultimosMeses, totais, contasDe, gastosDia, deixarMes, deixar, sugestao, quintoUtil, ONDE, doHabito, habitosDevidos, proximoHabito, vezesDoMes, carne, sequencia, virouCostume, lotes, rendeu, projeta, fechamento, evolucao, parecemConta, TROCOS, trocoDe, troco, devem, emprestado, comDinheiro, noPeriodo, fimDaData, gastoNaData, reserva, folgaDe, lerHolerite, confere, fechaQueBate, simulaExtras, folhasAbertas, diasDeFolga, paraGanhar, nomeDias, querMais, pequenos, impulsos, trabalho, comparaParcelas, segura, financia, cabeNaRenda, faltaMarcar, agenda, diaADia, ehPergunta, periodoDe, dataAlvo, pergunta, resta, simples, plano, resumo, repetidos, porMes, movimentos, parece, naConta, vale, explica, anotarMovimento, chave, reconhece, receberMovimentos, categoria, limpaNome, avisos, paraCalendario, calendario, planilha, saidas, acertaDatas, refDe, segundaDe, semana
+    inss, irrf, horas, salario, horasDe, folha, mudaDepois, mudaRegra, periodo, folhaDoDia, dadosDaFolha, diasDaFolha, decimo, ferias, fgtsEm, alvoEm, partesDe, acertaAlvo, pagarParte, desfazParte, mesNovo, inicial, migrar, FORMATO, canon, tabelaDe, divisorEm, horaEm, regrasNovas, subiu, precosDe, precoFipe, CAMINHO_FIPE, MENSAIS, LEI, contaAntiga: v => { deAntes = v; }, AGENTES, agentes, achados, debitos, avisosDosAgentes, porHoje, lerGasto, lerVarias, rachar, nomesDe, paraConta, daConta, usaCats, MAXCATS, BASICAS, NOME_CAT, juntarDados, temDados, BASE, CAMBIO, irDe, rende, moeda, troca, lerFala, lerExtra, entradas, previsao, posso, porCategoria, ultimosMeses, totais, contasDe, gastosDia, deixarMes, deixar, sugestao, quintoUtil, ONDE, doHabito, habitosDevidos, proximoHabito, vezesDoMes, carne, sequencia, virouCostume, lotes, rendeu, projeta, fechamento, evolucao, parecemConta, TROCOS, trocoDe, troco, devem, emprestado, comDinheiro, noPeriodo, fimDaData, gastoNaData, reserva, folgaDe, lerHolerite, confere, fechaQueBate, simulaExtras, folhasAbertas, diasDeFolga, paraGanhar, nomeDias, querMais, pequenos, impulsos, trabalho, comparaParcelas, segura, financia, cabeNaRenda, faltaMarcar, agenda, diaADia, ehPergunta, periodoDe, dataAlvo, pergunta, resta, simples, plano, resumo, repetidos, porMes, movimentos, parece, naConta, vale, explica, anotarMovimento, chave, reconhece, receberMovimentos, categoria, limpaNome, avisos, paraCalendario, calendario, planilha, saidas, acertaDatas, refDe, segundaDe, semana
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Contas = api;
