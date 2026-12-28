@@ -196,13 +196,13 @@ const Entrada = (() => {
   }
   /** Os atalhos da esquerda, para as telas que no celular ficam nos quadradinhos. */
   function atalhos() {
-    const l = [["calendario", "Calendário", "agenda", "agenda"], ["sobe", "Gráficos", "ir", "graficos"], ["limite", "Limites", "ir", "limites"], ["broto", "Simular o futuro", "ir", "futuro"], ["resumo", "Resumo do mês", "ir", "mes"], ["semana", "O ano", "ir", "ano"], ["tabela", "Tabela", "verTabela", "tabela"], ["recibo", "Contas fixas", "ir", "contas"], ["contagem", "Datas e folga", "ir", "datas"], ["pessoas", "Quem me deve", "ir", "deve"], ["ajustes", "Ajustes", "ir", "ajustes"]];
+    const l = [["calendario", "Calendário", "agenda", "agenda"], ["resumo", "Relatórios", "ir", "graficos", ["mes", "ano"]], ["plano", "Planejar", "ir", "limites", ["futuro", "desejos"]], ["tabela", "Tabela", "verTabela", "tabela"], ["recibo", "Contas fixas", "ir", "contas"], ["contagem", "Datas e folga", "ir", "datas"], ["pessoas", "Quem me deve", "ir", "deve"], ["ajustes", "Ajustes", "ir", "ajustes"]];
     const x = document.createElement("div");
     x.id = "atalhos";
-    x.innerHTML = l.map(([i, n, a, id]) => `<button type="button" data-a="${a}" data-id="${id}" title="${n}">${ico(i)}<span>${n}</span></button>`).join("") + `<div class="peM"><button type="button" class="conta" data-a="conta">${ico("nuvem")}<span></span></button></div>`;
+    x.innerHTML = l.map(([i, n, a, id, mais = []]) => `<button type="button" data-a="${a}" data-id="${id}" data-junto="${[id, ...mais].join(" ")}" title="${n}">${ico(i)}<span>${n}</span></button>`).join("") + `<div class="peM"><button type="button" class="conta" data-a="conta">${ico("nuvem")}<span></span></button></div>`;
     x.querySelector(".peM").prepend(Mesa.barraT);
     document.body.append(x);
-    const olha = () => { x.querySelectorAll('[data-id]').forEach(b => b.classList.toggle("aqui", b.dataset.id === tela1())); document.body.classList.toggle("no-atalho", !!x.querySelector(".aqui")); const s = x.querySelector(".conta span"), t = S.falhou === "rede" ? "Sem internet" : S.falhou && S.falhou !== "espera" ? "Veja a sua conta" : "Dados em dia"; if (s.textContent !== t) s.textContent = t; if (s.parentNode.title !== contaDiz()) s.parentNode.title = contaDiz(); };
+    const olha = () => { x.querySelectorAll('[data-id]').forEach(b => b.classList.toggle("aqui", b.dataset.junto.split(" ").includes(tela1()))); document.body.classList.toggle("no-atalho", !!x.querySelector(".aqui")); const s = x.querySelector(".conta span"), t = S.falhou === "rede" ? "Sem internet" : S.falhou && S.falhou !== "espera" ? "Veja a sua conta" : "Dados em dia"; if (s.textContent !== t) s.textContent = t; if (s.parentNode.title !== contaDiz()) s.parentNode.title = contaDiz(); };
     new MutationObserver(olha).observe(document.getElementById("app"), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-current"] });
     setInterval(olha, 1000);
     // no computador, ninguém toca: clica

@@ -62,6 +62,10 @@ const TRACOS = {
   abrir: '<path d="M4 18.5V6.5a1 1 0 0 1 1-1h4.5l2 2.5H19a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/>',
   tabela: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9.7h16M4 14.3h16M10 9.7V19"/>',
   lixo: '<path d="M5 7.5h14M10 7.5V5h4v2.5M7 7.5l.8 12h8.4l.8-12"/>',
+  pata: '<circle cx="6.300" cy="11.300" r="1.700"/><circle cx="9.900" cy="6.900" r="1.700"/><circle cx="14.100" cy="6.900" r="1.700"/><circle cx="17.700" cy="11.300" r="1.700"/><path d="M12 12.200c2.500 0 4.500 2.500 4.500 4.500 0 1.500-1.100 2.300-2.300 2.300-.9 0-1.400-.4-2.200-.4s-1.300.4-2.200.4c-1.200 0-2.300-.8-2.300-2.300 0-2 2-4.500 4.500-4.500z"/>',
+  tesoura: '<circle cx="6.500" cy="7" r="2.500"/><circle cx="6.500" cy="17" r="2.500"/><path d="M8.600 8.400 19.500 16M8.600 15.600 19.500 8"/>',
+  coracao: '<path d="M12 19.500S4.500 15 4.500 9.600A3.900 3.900 0 0 1 12 8a3.900 3.900 0 0 1 7.500 1.600C19.500 15 12 19.500 12 19.500z"/>',
+  jogo: '<path d="M8 7.500h8a4.500 4.500 0 0 1 4.400 5.400l-.7 3.300a2.200 2.200 0 0 1-3.900.8L14.500 15h-5l-1.300 2a2.200 2.200 0 0 1-3.900-.8l-.7-3.300A4.500 4.500 0 0 1 8 7.500zM8.500 9.900v3M7 11.400h3M15.500 11.400h.01"/>',
   limite: '<path d="M4.5 17a8 8 0 1 1 15 0M12 14l3.5-4.5"/>',
   anel: '<circle cx="12" cy="14.9" r="6.3"/><path d="M9.7 2.7h4.6l1.6 2.2L12 8.6 8.1 4.9z"/>',
   aliancas: '<circle cx="8.8" cy="13" r="5"/><circle cx="15.2" cy="13" r="5"/>',
@@ -104,7 +108,8 @@ const TRACOS = {
 };
 const ico = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${TRACOS[n]}</svg>`;
 // cores inspiradas nas notas de real: 20, 2, 10, 50, 5, 200...
-const COR = { Comida: ["comida", "#c98a00"], Transporte: ["onibus", "#3b7dd8"], Contas: ["recibo", "#cf4456"], Casa: ["casa", "#b8692b"], "Saúde": ["saude", "#8460d6"], Compras: ["sacola", "#c24e9a"], Lazer: ["musica", "#12908f"], Outros: ["pontos", "#76849c"] };
+const COR = new Proxy({ Comida: ["comida", "#c98a00"], Transporte: ["onibus", "#3b7dd8"], Contas: ["recibo", "#cf4456"], Casa: ["casa", "#b8692b"], "Saúde": ["saude", "#8460d6"], Compras: ["sacola", "#c24e9a"], Lazer: ["musica", "#12908f"], Outros: ["pontos", "#76849c"] }, { get: (l, c) => { if (c in l) return l[c]; const x = D.cats.find(y => y.nome === c); return x ? [x.ic in TRACOS ? x.ic : "etiqueta", CORES_CAT[x.cor]] : l.Outros; } });
+const CORES_CAT = ["#5f8f1f", "#e0662a", "#4b5bd1", "#0f7f5a"], ICS_CAT = [["etiqueta", "Etiqueta"], ["pata", "Bicho"], ["tesoura", "Beleza"], ["coracao", "Coração"], ["jogo", "Jogo"], ["estudo", "Estudo"], ["carro", "Carro"], ["presente", "Presente"], ["viagem", "Viagem"], ["aparelho", "Celular"], ["pessoas", "Família"], ["broto", "Planta"]]; // para as categorias que a pessoa criar
 // metas: ícone, cor e cor escura (fundo do destaque, com letra branca)
 const ICONES = { alvo: ["alvo", "#3b7dd8", "#1f56a0", "Alvo"], livre: ["livre", "#12908f", "#0b6463", "Dívida"], anel: ["anel", "#cf4456", "#a02a4a", "Aliança"], aliancas: ["aliancas", "#8460d6", "#5f3fb0", "Casamento"], casa: ["casa", "#b8692b", "#8f4c17", "Casa"], escudo: ["escudo", "#3b7dd8", "#1f56a0", "Reserva"],
   carro: ["carro", "#76849c", "#46536b", "Carro"], viagem: ["viagem", "#12908f", "#0b6463", "Viagem"], aparelho: ["aparelho", "#5c6fd6", "#3b4aa6", "Celular"], estudo: ["estudo", "#c98a00", "#865c00", "Estudo"], presente: ["presente", "#c24e9a", "#962c73", "Presente"], saude: ["saude", "#cf4456", "#a02a4a", "Saúde"] };
@@ -130,11 +135,13 @@ function abrirDados() {
   return C.inicial();
 }
 let D = abrirDados();
+C.usaCats(D.cats);
 function salvar() {
   guardaAqui();
   contaDepois();
 }
 function guardaAqui() {
+  C.usaCats(D.cats);
   const t = JSON.stringify(D);
   try { if (nat) nat.salvar(t); else localStorage.setItem("dinheiro", t); } catch (e) { /* segue na memória */ }
   agendar();
@@ -378,6 +385,14 @@ function cartaoFolga() {
   return `<section class="cartao dafolga"><div class="topo"><div><h2>${esc(f.x.nome)}</h2><small>${f.de > 1 ? `Dia ${f.n} de ${f.de}` : "É hoje"}</small></div><button class="link" data-a="editData" data-id="${esc(f.x.id)}">Mudar</button></div><p class="cota"><b>${R(passou ? -f.resta : hoje1)}</b><span>${passou ? "acima do que separou" : "ainda dá para hoje"}</span></p>
     ${barra(f.foi / f.x.v, "folga", "", passou ? "passou" : f.foi >= f.x.v * 0.85 ? "quase" : "")}<p class="nota" style="margin-top:9px">Foram ${R(f.foi)} de ${R(f.x.v)}.${passou || f.n === f.de ? "" : ` Dá ${R(f.porDia)} por dia, até ${diaMes(C.fimDaData(f.x))}.`}</p></section>`;
 }
+/** Quanto ainda dá para gastar hoje, sem passar do limite do mês nem do que está livre. */
+function cartaoHoje() {
+  if (!D.limite) return `<button type="button" class="doDia" data-a="limite"><span class="hojeT">Quanto dá para gastar hoje?</span><small>Escolha um limite para o mês, e o app faz essa conta todo dia.</small></button>`;
+  const p = C.porHoje(D, hoje()), passou = p.resta < 0, demais = !passou && p.v < 0.01 && p.foi > 0, dias = p.n > 1 ? `para ${plural(p.n, "dia", "dias")}` : "para hoje, o último dia do mês";
+  const [t, v, sub] = passou ? [`Passou do limite de ${mesDe(mesHoje())}`, -p.resta, p.foi ? `Hoje foram ${R(p.foi)}.` : `Foram ${R(p.mes)} de ${R(D.limite)}.`] : demais ? ["Hoje foram", p.foi, `${cent(p.foi - p.porDia) >= 0.01 ? `São ${R(cent(p.foi - p.porDia))} a mais que a parte de hoje. ` : ""}Restam ${R(p.resta)} ${p.n > 1 ? `para ${plural(p.n - 1, "dia", "dias")}` : "do limite"}.`]
+    : [p.foi ? "Hoje ainda dá para gastar" : "Hoje dá para gastar", Math.max(0, p.v), `${p.foi ? `Já foram ${R(p.foi)} hoje. ` : ""}${p.so ? "É tudo que está livre agora." : `Restam ${R(p.resta)} do limite, ${dias}.`}`];
+  return `<button type="button" class="doDia ${passou || demais ? "alto" : ""}" data-a="ir" data-id="limites"><span class="hojeT">${t}</span><b>${R(v)}</b><i class="hojeB"><i style="width:${passou || demais ? 100 : p.foi / Math.max(0.01, p.porDia) * 100}%"></i></i><small>${sub}</small></button>`;
+}
 let disseCorte = false; // só avisa uma vez que o dia já é da folha seguinte
 /** Primeira vez: três toques e o app já funciona. */
 function cartaoComeco() {
@@ -430,6 +445,7 @@ function corpoAjustes() {
     ${temBanco() && !SOIP ? l("banco", "Dinheiro que caiu", "Quando o banco mostrar algo novo", a.banco) : ""}
     ${D.contas.length ? l("contas", "Contas fixas", `No vencimento, às ${a.horaR}${SOIP ? "" : ", e no dia seguinte"}`, a.contas) : ""}
     ${D.datas.length ? l("datas", "Datas marcadas", "Uma semana antes e no dia", a.datas) : ""}
+    ${SOIP ? "" : l("dia", "Lembrar de anotar", "No fim do dia, se nada foi anotado", a.dia)}${a.dia && !SOIP ? `<label class="hora"><span>Horário</span><input type="time" data-aj="horaD" value="${a.horaD}"></label>` : ""}
     ${l("semana", "Resumo da semana", `Todo domingo, às ${a.horaG}`, a.semana)}
     ${l("mes", "Resumo do mês", "Todo dia 1º, quando o mês fecha", a.mes)}
     ${D.sal.bruto && !SOIP ? l("extra", "Trabalhou hoje?", "No domingo e no feriado, para marcar as horas", a.extra) : ""}
@@ -603,6 +619,7 @@ function cabe() {
 }
 /** Refaz a tela com os dados de agora. "entrou" é quando a pessoa trocou de tela. */
 function desenha(entrou) {
+  C.usaCats(D.cats);
   if (diaVisto !== hoje()) { if (diaC === diaVisto) { diaC = hoje(); mesC = mesHoje(); } diaVisto = hoje(); }
   if (mesVisto !== mesHoje()) { // o mês virou com o app aberto
     if (mesG === mesVisto) mesG = mesHoje();
@@ -729,21 +746,32 @@ const din = (n, v, rotulo = "") => `<span class="caixa"><em>R$</em><input name="
 const campoDin = (n, t, v) => `<label class="campo"><span>${t}</span>${din(n, v)}</label>`;
 const grande = (n, v, rotulo) => `<label class="grande"><em>R$</em><input name="${n}" data-din inputmode="numeric" placeholder="0,00" value="${v == null ? "" : fmt(v)}" aria-label="${rotulo}" enterkeyhint="done"></label>`;
 const liga = (n, t, d, on) => `<label class="liga"><span>${t}${d ? `<small>${d}</small>` : ""}</span><input type="checkbox" role="switch" name="${n}" ${on ? "checked" : ""}></label>`;
-const cats = atual => `<div class="cats" role="radiogroup" aria-label="Categoria">${CATEGORIAS.map(c => `<label style="--c:${COR[c][1]}"><input type="radio" name="cat" value="${c}" ${c === atual ? "checked" : ""}><span>${icCat(c)}${c}</span></label>`).join("")}</div>`;
+const cats = (atual, nova) => `<div class="cats" role="radiogroup" aria-label="Categoria">${CATEGORIAS.map(c => `<label style="--c:${COR[c][1]}"><input type="radio" name="cat" value="${c}" ${c === atual ? "checked" : ""}><span>${icCat(c)}${c}</span></label>`).join("")}${nova && D.cats.length < C.MAXCATS ? `<button type="button" class="novaCat" data-f="novaCat">${ico("mais")}Nova<span> categoria</span></button>` : ""}</div>`;
 
 /* ---------- folhas do app ---------- */
 function fNovo(e = {}) {
   const g = (e.tipo || "gasto") === "gasto";
   const rep = g ? C.repetidos(D, hoje()) : [];
+  let modo = e.modo || (e.repete ? "mes" : "um");
+  const agora1 = () => { const f = dadosFolha(); return { ...e, modo, valor: valor(f.valor), cat: f.cat || e.cat, nome: f.nome, data: f.data, caiu: !!f.caiu, imp: !!f.imp, rachar: !!f.rachar, vezes: +f.vezes || e.vezes, prim: f.prim || e.prim }; };
+  const jaVai = () => (e.desejo ? D.desejos.splice(D.desejos.findIndex(x => x.id === e.desejo) >>> 0, 1) : null); // comprou o que estava na lista
   folha({
-    titulo: g ? "Anotar gasto" : "Novo recebimento", ok: "Salvar", foco: e.ouvi && e.valor ? "" : '[name="valor"]',
+    titulo: g ? "Anotar gasto" : "Novo recebimento", ok: "Salvar", foco: (e.ouvi || e.pronto) && e.valor ? "" : '[name="valor"]',
     corpo: (e.ouvi ? `<p class="ouvi">${ico("voz")}<span>${esc(e.ouvi)}</span></p>` : "") + abas([["gasto", "Gasto"], ["receb", "Recebimento"]], g ? "gasto" : "receb", 'data-f="tipo" data-v') + grande("valor", e.valor, "Valor")
-      + (nat && nat.ouvir && !e.valor && !e.ouvi ? `<button type="button" class="ficha falar" data-a="falar">${ico("voz")}Falar em vez de digitar</button>` : "")
-      + (rep.length ? `<div class="repete" role="group" aria-label="Anotar de novo">${rep.map((x, i) => `<button type="button" class="ficha" data-f="repetir" data-v="${i}">${ico("repete")}<span>${esc(x.nome)}</span>${fmt(x.valor)}</button>`).join("")}</div>` : "")
-      + (g ? cats(e.cat || "Comida") : "") + campo("nome", g ? "O que foi (se quiser)" : "De onde vem", e.nome, 'maxlength="60"') + campo("data", "Data", e.data || hoje(), 'type="date"')
-      + (g ? liga("repete", "Repete todo mês", "Vira conta fixa, com aviso no vencimento", e.repete) + liga("imp", "Foi por impulso", "Não estava planejado", e.imp) : liga("caiu", "Já caiu na conta", "", e.caiu)),
+      + (nat && nat.ouvir && !PC && !e.valor && !e.ouvi ? `<button type="button" class="ficha falar" data-a="falar">${ico("voz")}Falar em vez de digitar</button>` : "")
+      + (rep.length && !e.pronto && !e.valor ? `<div class="repete" role="group" aria-label="Anotar de novo">${rep.map((x, i) => `<button type="button" class="ficha" data-f="repetir" data-v="${i}">${ico("repete")}<span>${esc(x.nome)}</span>${fmt(x.valor)}</button>`).join("")}</div>` : "")
+      + (g && !e.valor && !e.ouvi ? `<button type="button" class="link variosL" data-a="varios">Anotar vários de uma vez</button>` : "") + (g ? cats(e.cat || "Comida", true) : "") + campo("nome", g ? "O que foi (se quiser)" : "De onde vem", e.nome, 'maxlength="60"') + campo("data", "Data", e.data || hoje(), 'type="date"')
+      + (g ? `<div class="comoF"><h3 class="sub">Como foi</h3>${abas([["um", "Uma vez"], ["mes", "Todo mês"], ["par", "Parcelado"]], modo, 'data-f="modo" data-v', "modo")}</div>
+        <div id="cPar" class="duas"><label class="campo"><span>Em quantas vezes</span><select name="vezes">${Array.from({ length: 23 }, (_, i) => i + 2).map(n => `<option value="${n}" ${n === (e.vezes || 2) ? "selected" : ""}>${n}x</option>`).join("")}</select></label><label class="campo"><span>A primeira</span><select name="prim"><option value="depois">Mês que vem</option><option value="agora" ${e.prim === "agora" ? "selected" : ""}>Já paguei</option></select></label></div><p class="nota" id="dizM"></p>
+        <div id="cRac">${liga("rachar", "Rachar com alguém", "O resto vai para Quem me deve", e.rachar)}</div>` + liga("imp", "Foi por impulso", "Não estava planejado", e.imp) : liga("caiu", "Já caiu na conta", "", e.caiu)),
+    aoMudar: g ? f => {
+      const v = valor(f.valor), n = +f.vezes, ini = f.prim === "agora" ? (f.data || hoje()).slice(0, 7) : somaMes((f.data || hoje()).slice(0, 7), 1);
+      $("#cPar").style.display = modo === "par" ? "" : "none"; $("#cRac").style.display = modo === "um" ? "" : "none"; $("#dizM").style.display = modo === "um" ? "none" : "";
+      $("#dizM").textContent = modo === "mes" ? "Vira conta fixa, com aviso no vencimento." : v ? `${n}x de ${R(cent(v / n))}, de ${mesDe(ini)} a ${nomeMes(somaMes(ini, n - 1))}. O app avisa em cada vencimento.` : "Digite o valor da compra inteira.";
+    } : null,
     cliques: {
-      tipo: t => { const f = dadosFolha(); fNovo({ ...e, tipo: t, valor: valor(f.valor), cat: f.cat || e.cat, nome: f.nome, data: f.data, caiu: !!f.caiu, repete: !!f.repete, imp: !!f.imp }); },
+      tipo: t => fNovo({ ...agora1(), tipo: t }), modo: m => { modo = m; aperta("modo", m); F.aoMudar(dadosFolha()); },
+      novaCat: () => { const x = agora1(); fCat(null, nome => fNovo({ ...x, cat: nome })); },
       repetir: i => { const { nome, valor: v, cat } = rep[+i]; fecha(); anotar({ nome, valor: v, data: hoje(), cat }, `Gasto anotado: ${nome}, ${R(v)}`); }
     },
     acao: f => {
@@ -756,23 +784,113 @@ function fNovo(e = {}) {
         muda(() => D.receb.push({ id: nid(), nome, data: f.data, prev: v, real: f.caiu ? v : null }), "Recebimento salvo");
         return;
       }
-      const x = { nome: nome || f.cat, valor: v, data: f.data, cat: f.cat, ...(f.imp ? { imp: true } : {}) };
-      if (!f.repete) return void anotar(x, "Gasto anotado");
-      const c = { id: nid(), nome: x.nome, valor: v, dia: +f.data.slice(8), cat: f.cat, desde: f.data.slice(0, 7) };
-      muda(() => { D.contas.push(c); D.gastos.push({ id: nid(), ...x, conta: c.id, cm: c.desde }); }, `Gasto anotado. ${c.nome} agora é conta fixa do dia ${c.dia}.`);
+      const x = { nome: nome || f.cat, valor: v, data: f.data, cat: f.cat, ...(f.imp ? { imp: true } : {}) }, m = f.data.slice(0, 7);
+      if (modo === "um") {
+        if (!f.rachar) return void anotar(x, "Gasto anotado", jaVai);
+        fecha();
+        fRachar(anotar(x, "Gasto anotado", jaVai));
+        return false;
+      }
+      const par = modo === "par", n = +f.vezes, foi = !par || f.prim === "agora", c = { id: nid(), nome: x.nome, valor: par ? cent(v / n) : v, dia: +f.data.slice(8), cat: f.cat, desde: foi ? m : somaMes(m, 1), ...(par ? { vezes: n } : {}) };
+      muda(() => { D.contas.push(c); if (foi) D.gastos.push({ id: nid(), ...x, valor: c.valor, conta: c.id, cm: m }); jaVai(); }, par ? `${c.nome}, ${n}x de ${R(c.valor)}. ${foi ? "A primeira já foi anotada." : `A primeira vence em ${diaMes(C.noMes(c.desde, c.dia))}.`}` : `Gasto anotado. ${c.nome} agora é conta fixa do dia ${c.dia}.`);
       toque();
     }
   });
 }
-function anotar(x, texto) {
+function anotar(x, texto, junto) {
   const g1 = { id: nid(), ...x }, marca = () => { const g = acha(D.gastos, g1.id); if (g) muda(() => { g.imp = true; }, `${g.nome}, ${R(g.valor)}: por impulso`); };
-  muda(() => D.gastos.push(g1), texto, x.imp || x.conta ? [] : [["Foi por impulso", marca]]);
+  muda(() => { D.gastos.push(g1); if (junto) junto(); }, texto, x.imp || x.conta ? [] : [["Foi por impulso", marca]]);
   const passou = D.limite ? cent(C.gastosDia(D, x.data.slice(0, 7)) - D.limite) : 0;
   const teto = D.tetos[x.cat], g = teto ? soma(gastosDe(x.data.slice(0, 7)).filter(y => y.cat === x.cat), y => y.valor) : 0;
   if (passou > 0) $("#aviso span").textContent = `${texto}. Passou ${R(passou)} do limite do mês.`;
   else if (teto && g > teto) $("#aviso span").textContent = `${texto}. Passou ${R(cent(g - teto))} do limite de ${x.cat}.`;
   else if (D.troco && x.data >= D.troco.desde && C.trocoDe(x.valor, D.troco.de)) $("#aviso span").textContent = `${texto}. ${R(C.trocoDe(x.valor, D.troco.de))} de troco no cofrinho.`;
   toque();
+  return g1.id;
+}
+/** A conta foi dividida: no gasto fica a parte da pessoa, e a dos outros vai para Quem me deve. */
+function fRachar(id) {
+  const g = acha(D.gastos, id);
+  if (!g) return;
+  const conhece = [...new Set(D.deve.map(x => x.nome))].slice(-6).reverse();
+  folha({
+    titulo: "Rachar a conta", ok: "Rachar", foco: '[name="com"]',
+    corpo: `<div class="quem">${icCat(g.cat)}<b>${esc(g.nome)}, ${R(g.valor)}</b></div>` + campo("com", "Com quem (separe com vírgula)", "", 'maxlength="120" placeholder="João, Maria"') + (conhece.length ? `<div class="fichas">${conhece.map(n => `<button type="button" class="ficha" data-f="poe" data-v="${esc(n)}">${ico("mais")}${esc(n)}</button>`).join("")}</div>` : "") + `<div id="rRes"></div>` + campo("volta", "Vão pagar (se souber)", "", 'type="date"'),
+    cliques: { poe: n => { const i = $('#folha [name="com"]'), l = C.nomesDe(i.value); i.value = (l.includes(n) ? l.filter(x => x !== n) : [...l, n]).join(", "); F.aoMudar(dadosFolha()); } },
+    aoMudar: f => { const l = C.nomesDe(f.com), r = C.rachar(g.valor, l.length); $("#rRes").innerHTML = l.length ? linha("Sua parte", r.minha, "forte") + l.map(n => linha(esc(n), r.parte)).join("") : `<p class="nota">O valor é dividido por igual, contando você.</p>`; },
+    acao: f => {
+      const l = C.nomesDe(f.com), r = C.rachar(g.valor, l.length);
+      if (!l.length) return "Escreva com quem.";
+      if (!(r.parte > 0)) return "O valor é pequeno para dividir.";
+      if (f.volta && !C.ehData(f.volta)) return "Confira o dia de pagar.";
+      const novos = l.map(nome => ({ id: nid(), nome, valor: r.parte, data: g.data, volta: f.volta || null, de: g.nome, pagos: [] }));
+      muda(() => { acha(D.gastos, id).valor = r.minha; D.deve.push(...novos); }, `Sua parte: ${R(r.minha)}. ${l.length > 1 ? `Cada um deve ${R(r.parte)}` : `${l[0]} deve ${R(r.parte)}`}.`, [["Cobrar", () => (novos.length > 1 ? A.ir("deve") : A.lembrar(novos[0].id))]]);
+      toque();
+    }
+  });
+}
+/** Vários gastos de uma vez, um em cada linha. Mostra o que entendeu antes de anotar. */
+function fVarios(texto = "") {
+  let l = [];
+  const mostra = () => {
+    l = C.lerVarias($('#folha [name="t"]').value, hoje());
+    const bons = l.filter(x => !x.erro), g = bons.filter(x => x.tipo === "gasto");
+    $("#vLista").innerHTML = l.map(x => `<div class="item ${x.erro ? "ruim" : ""}">${x.erro ? `<span class="ic">${ico("info")}</span>` : x.tipo === "gasto" ? icCat(x.cat) : `<span class="ic">${ico("nota")}</span>`}<span class="meio"><b>${esc(x.erro ? x.linha : x.nome)}</b><small>${x.erro || `${x.data === hoje() ? "Hoje" : Maiusc(diaMes(x.data))}, ${x.tipo === "gasto" ? x.cat : "Entrada"}${x.vezes ? `, ${x.vezes}x` : ""}`}</small></span>${x.erro ? "" : `<b class="${x.tipo === "gasto" ? "" : "mais-v"}">${x.tipo === "gasto" ? "" : "+ "}${R(x.valor)}</b>`}</div>`).join("");
+    $("#fok").textContent = bons.length ? `Anotar ${plural(bons.length, "lançamento", "lançamentos")}${g.length > 1 && g.length === bons.length ? `, ${R(soma(g, x => x.valor))}` : ""}` : "Anotar";
+  };
+  folha({
+    titulo: "Anotar vários", ok: "Anotar", foco: "textarea",
+    corpo: `<label class="campo"><span>Um em cada linha, do jeito que você fala</span><textarea name="t" rows="5" maxlength="6000" placeholder="uber 22&#10;mercado 85,90 ontem&#10;farmácia 34 dia 12&#10;tênis 300 em 3x">${esc(texto)}</textarea></label><div id="vLista"></div>`,
+    aoMudar: mostra,
+    acao: () => {
+      const bons = l.filter(x => !x.erro);
+      if (!bons.length) return "Escreva pelo menos um, com o valor.";
+      muda(() => bons.forEach(x => {
+        if (x.tipo === "receb") D.receb.push({ id: nid(), nome: x.nome, data: x.data, prev: x.valor, real: x.valor });
+        else if (x.vezes) D.contas.push({ id: nid(), nome: x.nome, valor: cent(x.valor / x.vezes), dia: +x.data.slice(8), cat: x.cat, desde: somaMes(x.data.slice(0, 7), 1), vezes: x.vezes });
+        else D.gastos.push({ id: nid(), nome: x.nome, valor: x.valor, data: x.data, cat: x.cat, ...(x.imp ? { imp: true } : {}) });
+      }), `${plural(bons.length, "lançamento anotado", "lançamentos anotados")}${l.length > bons.length ? `. ${plural(l.length - bons.length, "linha ficou", "linhas ficaram")} de fora.` : ""}`);
+      toque();
+    }
+  });
+}
+/** Uma categoria da pessoa. "volta" recebe o nome e continua o que ela estava fazendo. */
+function fCat(c, volta) {
+  if (!c && D.cats.length >= C.MAXCATS) return avisa(`Dá para criar até ${C.MAXCATS}. Mude ou apague uma das suas.`);
+  const cor = c ? c.cor : CORES_CAT.findIndex((_, i) => !D.cats.some(x => x.cor === i)), usa = c ? D.gastos.filter(g => g.cat === c.nome).length : 0;
+  const troca = (de, para) => { D.gastos.forEach(g => { if (g.cat === de) g.cat = para; }); D.contas.forEach(x => { if (x.cat === de) x.cat = para; }); };
+  folha({
+    titulo: c ? "Mudar a categoria" : "Nova categoria", ok: c ? "Salvar" : "Criar", foco: c ? "" : '[name="nome"]',
+    excluir: c && ["Apagar a categoria", () => muda(() => { troca(c.nome, "Outros"); delete D.tetos[c.nome]; D.cats = D.cats.filter(x => x.id !== c.id); }, usa ? `${c.nome} apagada. ${plural(usa, "gasto foi", "gastos foram")} para Outros.` : `${c.nome} apagada`)],
+    corpo: campo("nome", "Nome", c ? c.nome : "", 'maxlength="12" placeholder="Pets, Beleza, Estudo"') + `<div><h3 class="sub">Desenho</h3><div class="icones" role="radiogroup" aria-label="Desenho">${ICS_CAT.map(([k, n]) => `<label style="--c:${CORES_CAT[cor]};--cf:${fundoDe(CORES_CAT[cor])}"><input type="radio" name="ic" value="${k}" aria-label="${n}" ${k === (c ? c.ic : "etiqueta") ? "checked" : ""}><span class="ic">${ico(k)}</span></label>`).join("")}</div></div>` + (c && usa ? `<p class="nota">${plural(usa, "gasto usa", "gastos usam")} esta categoria. Se você apagar, vão para Outros.</p>` : ""),
+    acao: f => {
+      const nome = f.nome.trim().replace(/\s+/g, " ").replace(/^./, x => x.toUpperCase());
+      if (!nome) return "Dê um nome para a categoria.";
+      if (!C.NOME_CAT.test(nome)) return "Use só letras e números.";
+      if ([...C.BASICAS, "Metas", "Sobrou", "Tudo", "Entrada", ...D.cats.filter(x => x !== c).map(x => x.nome)].some(x => C.simples(x) === C.simples(nome))) return "Já existe uma com esse nome.";
+      muda(() => {
+        if (!c) return void D.cats.push({ id: nid(), nome, ic: f.ic, cor });
+        if (nome !== c.nome) { troca(c.nome, nome); if (D.tetos[c.nome]) { D.tetos[nome] = D.tetos[c.nome]; delete D.tetos[c.nome]; } }
+        Object.assign(c, { nome, ic: f.ic });
+      }, c ? "Categoria atualizada" : `${nome} criada`);
+      if (volta) { volta(nome); return false; }
+    }
+  });
+}
+/** Uma coisa que a pessoa quer comprar um dia. */
+function fDesejo(x, e = {}) {
+  folha({
+    titulo: x ? "Mudar o desejo" : "Pôr nos desejos", ok: "Salvar", foco: x ? "" : e.valor ? '[name="nome"]' : '[name="v"]',
+    excluir: x && ["Tirar da lista", () => muda(() => { D.desejos = D.desejos.filter(y => y.id !== x.id); }, `${x.nome} saiu da lista`)],
+    corpo: grande("v", x ? x.valor : e.valor, "Preço") + campo("nome", "O que é", x ? x.nome : e.nome, 'maxlength="40" placeholder="Tênis, fone, videogame"') + (x ? "" : `<p class="nota">Fica guardado na lista, com o dia em que cabe no seu dinheiro. Nada é descontado.</p>`),
+    acao: f => {
+      const v = valor(f.v), nome = f.nome.trim();
+      if (!v) return "Digite o preço.";
+      if (!nome) return "Escreva o que é.";
+      if (x) muda(() => Object.assign(acha(D.desejos, x.id), { nome, valor: v }), "Desejo atualizado");
+      else muda(() => D.desejos.push({ id: nid(), nome, valor: v, data: hoje() }), `${nome} está nos desejos`, tela === "desejos" ? [] : [["Ver", () => A.ir("desejos")]]);
+    }
+  });
 }
 /** Conta que se repete todo mês, como internet ou celular. */
 function fConta(c, e = {}) {
@@ -809,7 +927,8 @@ function fPlano() {
 function fGasto(g) {
   folha({
     titulo: "Editar gasto", ok: "Salvar", excluir: ["Excluir gasto", () => muda(() => D.gastos.splice(D.gastos.indexOf(g), 1), "Gasto excluído")],
-    corpo: grande("valor", g.valor, "Valor") + cats(g.cat) + campo("nome", "O que foi", g.nome, 'maxlength="60"') + campo("data", "Data", g.data, 'type="date"') + (g.conta ? `<p class="nota">Pagamento da conta fixa de ${mesDe(g.cm)}.</p>` : liga("imp", "Foi por impulso", "Não estava planejado", g.imp)),
+    corpo: grande("valor", g.valor, "Valor") + cats(g.cat) + campo("nome", "O que foi", g.nome, 'maxlength="60"') + campo("data", "Data", g.data, 'type="date"') + (g.conta ? `<p class="nota">Pagamento da conta fixa de ${mesDe(g.cm)}.</p>` : liga("imp", "Foi por impulso", "Não estava planejado", g.imp) + `<button type="button" class="bot leve larg" data-f="rachar">${ico("pessoas")}Rachar com alguém</button>`),
+    cliques: { rachar: () => fRachar(g.id) },
     acao: f => {
       const v = valor(f.valor);
       if (!v) return "Digite o valor.";
@@ -886,11 +1005,11 @@ function fGuardar(m, tirar, quanto) {
 const icones = atual => `<div class="icones" role="radiogroup" aria-label="Ícone">${Object.entries(ICONES).map(([k, [n, cor, , nome]]) => `<label style="--c:${cor};--cf:${fundoDe(cor)}"><input type="radio" name="icone" value="${k}" aria-label="${nome}" ${k === atual ? "checked" : ""}><span class="ic">${ico(n)}</span></label>`).join("")}</div>`;
 function fMeta(m, e = {}) {
   const i = m ? D.metas.indexOf(m) : -1, partes = m ? C.partesDe(m) : null;
-  let auto = iconePeloNome(m ? m.nome : ""); // o ícone acompanha o nome, até a pessoa escolher outro
+  let auto = iconePeloNome(m ? m.nome : e.nome || ""); // o ícone acompanha o nome, até a pessoa escolher outro
   folha({
     titulo: m ? "Editar meta" : "Nova meta", ok: "Salvar", foco: m ? "" : '[name="nome"]',
     excluir: m && ["Excluir meta", () => fExcluirMeta(m)],
-    corpo: campo("nome", "Nome", m && m.nome, 'maxlength="60"') + `<div class="duas">${campoDin("alvo", "Quanto juntar (se souber)", m ? m.alvo || null : e.alvo)}${campo("ate", "Até quando (se quiser)", m && m.ate, 'type="date"')}</div>`
+    corpo: campo("nome", "Nome", m ? m.nome : e.nome, 'maxlength="60"') + `<div class="duas">${campoDin("alvo", "Quanto juntar (se souber)", m ? m.alvo || null : e.alvo)}${campo("ate", "Até quando (se quiser)", m && m.ate, 'type="date"')}</div>`
       + icones(m && ICONES[m.icone] ? m.icone : auto) + (m ? `<div class="duas">${campoDin("g", "Já guardado ou pago", m.guardado)}${campoOnde(m.onde)}</div>` : "")
       + `<div>${liga("segredo", "Meta surpresa", "Com o olho fechado, o nome também some", m && m.segredo)}${D.sal.fgts ? liga("fgts", "Contar o meu FGTS", `Hoje são ${R(C.fgtsEm(D, hoje()))}. Só para comprar casa, com 3 anos de carteira`, m && m.fgts) : ""}</div>`
       + (m && !m.feita ? `<button type="button" class="bot leve peq larg" data-f="habito">${ico("habito")}${m.hab ? "Mudar o hábito" : "Guardar todo mês"}</button>${m.onde && C.resta(m) ? `<button type="button" class="bot leve peq larg" data-f="rendeu">${ico("sobe")}Quanto tem hoje?</button>` : ""}` : "")
@@ -1109,7 +1228,7 @@ function fPosso(e = {}) {
   const conta = f => {
     const v = valor(f.v), alvo = $("#res"), ok = $("#fok");
     ok.style.display = v ? "" : "none";
-    if (!v) { alvo.innerHTML = `<p class="nota" style="text-align:center">Digite o preço para ver se dá e qual meta atrasa.</p>`; return; }
+    if (!v) { $("#desP").style.display = "none"; alvo.innerHTML = `<p class="nota" style="text-align:center">Digite o preço para ver se dá e qual meta atrasa.</p>`; return; }
     const r = C.posso(D, v, vezes, hoje()), lim = cent(r.folga - v);
     const [cara, tt, sub] = vezes > 1
       ? r.cabe ? ["sim", `A parcela de ${R(r.parcela)} cabe`, `Sobram ${R(cent(r.sobraMes - r.parcela))} do salário por mês, depois das contas e dos gastos.`]
@@ -1118,6 +1237,7 @@ function fPosso(e = {}) {
         : r.aperta ? ["quase", "Dá, mas aperta", `Tira ${R(-lim)} do que estava reservado para as contas e os gastos do mês.${r.quando ? ` Sem apertar, em ${diaMes(r.quando)}.` : ""}`]
           : ["nao", "Hoje ainda não", r.quando ? `Pelo previsto, dá em ${quandoFica(r.quando)}. Hoje você tem ${R(r.livre)} livre.` : `Pelo previsto, não cabe nos próximos 12 meses. Hoje você tem ${R(r.livre)} livre.`];
     vai = cara === "nao" ? "meta" : "comprei";
+    $("#desP").style.display = e.desejo ? "none" : "";
     ok.textContent = vai === "meta" ? "Criar uma meta para isso" : vezes > 1 ? `Comprei, anotar em ${vezes}x` : "Comprei, anotar o gasto";
     alvo.innerHTML = `<div class="veredito ${cara}" role="status">${ico(cara === "sim" ? "check" : cara === "quase" ? "info" : "x")}<div><b>${tt}</b><span>${sub}</span></div></div>`
       + (cara === "nao" ? "" : r.metas.length ? `<div><h3 class="sub">${r.metas.length > 1 ? "Estas metas atrasam" : "Esta meta atrasa"}</h3>${r.metas.map(x => { const m = acha(D.metas, x.id); return `<div class="item">${icMeta(m)}<span class="meio"><b>${esc(nomeMeta(m))}</b><small>de ${quandoFica(x.antes)} para ${x.depois ? quandoFica(x.depois) : "sem data prevista"}</small></span></div>`; }).join("")}</div>`
@@ -1126,16 +1246,15 @@ function fPosso(e = {}) {
   };
   folha({
     titulo: "Posso comprar?", ok: "Comprei, anotar", foco: e.v ? "" : '[name="v"]',
-    corpo: grande("v", e.v, "Preço") + abas(VEZES, vezes, 'data-f="vezes" data-v', "vezes") + `<div id="res"></div>`,
-    cliques: { vista: () => { const v = valor(dadosFolha().v); fVista({ v, p: cent(v / vezes), n: vezes }); }, vezes: n => { vezes = +n; $$('[data-f="vezes"]').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === n)); conta(dadosFolha()); } },
+    corpo: grande("v", e.v, "Preço") + abas(VEZES, vezes, 'data-f="vezes" data-v', "vezes") + `<div id="res"></div><button type="button" class="link larg" id="desP" data-f="deseja">Pôr nos desejos e decidir depois</button>`,
+    cliques: { deseja: () => fDesejo(null, { valor: valor(dadosFolha().v), nome: e.nome }), vista: () => { const v = valor(dadosFolha().v); fVista({ v, p: cent(v / vezes), n: vezes }); }, vezes: n => { vezes = +n; $$('[data-f="vezes"]').forEach(b => b.setAttribute("aria-pressed", b.dataset.v === n)); conta(dadosFolha()); } },
     aoMudar: conta,
     acao: f => {
       const v = valor(f.v);
       if (!v) return "Digite o preço.";
       fecha();
-      if (vai === "meta") fMeta(null, { alvo: v });
-      else if (vezes > 1) fConta(null, { valor: cent(v / vezes), vezes, dia: Math.min(28, +hoje().slice(8)), cat: "Compras" });
-      else fNovo({ valor: v, cat: "Compras" });
+      if (vai === "meta") fMeta(null, { alvo: v, nome: e.nome });
+      else fNovo({ valor: v, cat: "Compras", nome: e.nome, pronto: true, desejo: e.desejo, ...(vezes > 1 ? { modo: "par", vezes } : {}) });
       return false;
     }
   });
@@ -1393,14 +1512,14 @@ function entende(frase, voz) {
   const q = frase.trim(), pergunta = C.ehPergunta(q), ex = pergunta ? null : C.lerExtra(q, hoje());
   if (!q) return;
   if (ex) { if (F) fecha(); return marcaExtra(ex); }
-  const f = C.lerFala(q), r = pergunta || !f.valor ? C.pergunta(D, q, hoje(), { tem: quantoTem(), inv: investido(), tx: taxasHoje() }) : null;
+  const f = C.lerGasto(q, hoje()), r = pergunta || !f.valor ? C.pergunta(D, q, hoje(), { tem: quantoTem(), inv: investido(), tx: taxasHoje() }) : null;
   if (pergunta || r) { fPergunta(q, r); if (voz && r && D.ui.falar && !D.ui.oculto && podeFalar()) diz(r.fala); return; }
   if (F) fecha();
   const quem = f.tipo === "receb" && D.deve.find(x => C.devem(x) > 0 && C.simples(q).split(/\s+/).includes(C.simples(x.nome).split(" ")[0]));
   if (quem) return fPagou(quem, f.valor);
-  if (f.tipo === "emprestei") return fEmprestei(null, { nome: f.nome, valor: f.valor });
+  if (f.tipo === "emprestei") return fEmprestei(null, { nome: f.nome, valor: f.valor, data: f.data });
   if (f.tipo === "guardar" && metasVivas().length) return fOndeGuardar(f.valor, C.simples(q));
-  fNovo({ tipo: f.tipo === "receb" ? "receb" : "gasto", valor: f.valor, nome: f.nome, cat: f.cat, caiu: f.tipo === "receb", imp: f.imp, ouvi: q });
+  fNovo({ tipo: f.tipo === "receb" ? "receb" : "gasto", valor: f.valor, nome: f.nome, cat: f.cat, caiu: f.tipo === "receb", imp: f.imp, ouvi: q, data: f.data, ...(f.vezes ? { modo: "par", vezes: f.vezes } : {}) });
 }
 /** O celular ouviu uma frase, como "mercado 45 reais" ou "quanto gastei hoje". */
 function ouviu(frase) { if (frase) entende(frase, true); }
@@ -1419,7 +1538,7 @@ function fEmprestei(x, e = {}) {
   folha({
     titulo: x ? "Editar empréstimo" : "Emprestei para alguém", ok: "Salvar", foco: x || (e.valor && e.nome) ? "" : e.valor ? '[name="nome"]' : '[name="v"]',
     excluir: x && ["Excluir", () => muda(() => D.deve.splice(D.deve.indexOf(x), 1), pago < x.valor ? "Excluído. O valor voltou para o livre." : "Excluído")],
-    corpo: grande("v", x ? x.valor : e.valor, "Quanto emprestou") + campo("nome", "Para quem", x ? x.nome : e.nome, 'maxlength="40"') + `<div class="duas">${campo("data", "Quando", x ? x.data : hoje(), 'type="date"')}${campo("volta", "Vai pagar (se souber)", x ? x.volta : "", 'type="date"')}</div>`
+    corpo: grande("v", x ? x.valor : e.valor, "Quanto emprestou") + campo("nome", "Para quem", x ? x.nome : e.nome, 'maxlength="40"') + `<div class="duas">${campo("data", "Quando", x ? x.data : e.data || hoje(), 'type="date"')}${campo("volta", "Vai pagar (se souber)", x ? x.volta : "", 'type="date"')}</div>`
       + (x && x.pagos.length ? `<div><h3 class="sub">Já pagou</h3>${x.pagos.map((p, i) => `<div class="lin"><span>${curto(p.d)} <button type="button" class="link" data-f="tira" data-v="${i}">Tirar</button></span><b class="mais-v">+ ${fmt(p.v)}</b></div>`).join("")}</div>` : "")
       + (x && C.devem(x) ? `<button type="button" class="link larg" data-f="perdi">Não vou receber mais</button>` : x ? "" : `<p class="nota">O valor sai do livre agora. No dia combinado, o app lembra você.</p>`),
     cliques: {
@@ -1723,9 +1842,13 @@ const GUIA = [
     ["conversa", "Pedir ao Claude", "O app escreve um resumo com os seus números, sem nomes, e abre o Claude com ele pronto. Você lê antes e decide se envia.", "claude"],
     ["voz", "Falar com o app", "Toque no microfone e diga: mercado 45 reais, guardei 300 no CDB, emprestei 50 pro João, trabalhei domingo a 100%. Ou faça uma pergunta: ele responde falando.", "falar"],
     ["etiqueta", "Posso comprar?", "Digite o preço, à vista ou em parcelas. O app diz se dá, quando dá, qual meta atrasa e quantos dias de trabalho custa.", "posso"],
+    ["resumo", "Anotar vários", "Esqueceu de anotar uns dias? Escreva um em cada linha: uber 22, mercado 85 ontem, farmácia 34 dia 12. O app mostra o que entendeu antes de anotar.", "varios"],
+    ["pessoas", "Rachar a conta", "Pagou para todo mundo? Ao anotar, ligue Rachar com alguém e escreva os nomes. No gasto fica a sua parte, e a dos outros vai para Quem me deve, com a mensagem pronta.", "rachar"],
+    ["repete", "Comprar parcelado", "Ao anotar, toque em Parcelado e escolha em quantas vezes. O app divide, avisa em cada vencimento e já conta com as parcelas nos próximos meses.", "novo"],
+    ["coracao", "Desejos", "Uma lista do que você quer comprar. O app diz em que dia cada coisa cabe no seu dinheiro.", "ir", "desejos"],
     ["balanca", "À vista ou parcelado", "Digite os dois preços. O app compara, contando o que o dinheiro renderia, e mostra os juros escondidos na parcela.", "vista"],
     ["lupa", "Procurar um gasto", "No Extrato, em Gastos, escreva o nome ou o valor. Ele procura em todos os meses.", "verGastos"],
-    ["limite", "Limite de gastos", "Dê um limite para o mês, e o app mostra quanto dá por dia. Em Gastos, toque em uma categoria para dar um limite só a ela.", "limite"]]],
+    ["limite", "Quanto dá para gastar hoje", "Fica no Painel. Dê um limite para o mês, e o app divide pelos dias que faltam e desconta o que você já gastou hoje.", "ir", "limites"]]],
   ["Quando o dinheiro cai", [
     ["nota", "Marcar o que caiu", "No Painel, toque em Já caiu. Veio diferente? Toque em Outro valor e ponha o certo.", "verReceb"],
     ["habito", "Guardar todo mês", "Escolha a meta, uma parte do pagamento ou do adiantamento, e até quando. No dia, o app diz quanto guardar. Guardou no banco, toque em Guardei.", "ir", "habitos"],
@@ -1740,7 +1863,7 @@ const GUIA = [
     ["alvo", "Metas", "Crie com valor, ou sem valor certo, só para ir guardando. Toque na meta para mudar o prazo, a ordem e onde o dinheiro fica.", "ir", "metas"],
     ["plano", "Plano das metas", "Mostra quanto separar em cada pagamento e quando cada meta fica pronta.", "plano"],
     ["broto", "Sobrou dinheiro", "Compara quanto rende cada opção e diz se é boa no curto ou no longo prazo. Guardou em alguma? Toque em Já guardei.", "ir", "sobra"],
-    ["porco", "Cofrinho do troco", "Um gasto de 47 vira 50, e os 3 vão para uma meta. Quando juntar um pouco, o app lembra de guardar.", "cofrinho"],
+    ...(D.troco ? [["porco", "Cofrinho do troco", "Um gasto de 47 vira 50, e os 3 vão para uma meta. Quando juntar um pouco, o app lembra de guardar.", "cofrinho"]] : []),
     ["casa", "Simular a casa", "Ponha o preço, a entrada e a renda da família. O app mostra a parcela e se ela cabe na renda.", "casa"],
     ["sobe", "Quanto já rendeu", "Na meta, diga onde o dinheiro fica, e o app estima o rendimento. Em Quanto tem hoje?, você acerta pelo valor do banco.", "ir", "metas"]]],
   ["Para se planejar", [
@@ -1750,8 +1873,8 @@ const GUIA = [
     ["recibo", "Contas fixas", "Internet, celular, aluguel e parcelas. O app avisa no vencimento, e você marca quando pagar.", "novaConta"],
     ["semana", "Resumo da semana", "Todo domingo, o app avisa quanto você gastou, quanto guardou e quanto falta para a sua data. Aqui, toque em um dia para ver os gastos dele.", "semana"],
     ["broto", "Simular o futuro", "Arraste os controles: gastar menos, trabalhar mais domingos, uma renda a mais ou uma compra. O app mostra quanto você teria em um ano e o que muda nas metas.", "ir", "futuro"],
-    ["resumo", "Gráficos", "Toque em uma categoria, em um dia da semana ou em um lugar, e os outros gráficos mudam junto. Embaixo, veja quanto sobra se gastar menos.", "ir", "graficos"],
-    ["limite", "Limites por categoria", "Um controle para cada uma, com a sua média marcada. Arraste para mudar.", "ir", "limites"],
+    ["resumo", "Gráficos", "Toque em uma categoria, em um dia da semana ou em um lugar, e os outros gráficos mudam junto.", "ir", "graficos"],
+    ["limite", "Limites e categorias", "Um controle para cada categoria, com a sua média marcada. Embaixo, crie até quatro categorias suas, com nome e desenho.", "ir", "limites"],
     ["resumo", "Resumo do mês", "O que entrou, saiu, sobrou e o que mais pesou. Mostra também quanto os gastos pequenos e os por impulso somaram. Todo dia 1º, o app avisa que o mês fechou.", "ir", "mes"],
     ["sobe", "Daqui para frente", "No Painel, passe o dedo no gráfico e veja quanto fica livre em cada dia. Embaixo, o que cai, o que vence e o que guardar.", "ir", "inicio"],
     ["tabela", "Planilha do Excel", "Sai com uma aba para cada assunto. O resumo por mês já vem calculado.", "planilha"]]],
@@ -2015,11 +2138,19 @@ const NOVIDADES = [ // versão das novidades, ícone, nome e explicação
   [14, "sacola", "Foi por impulso?", "Depois de anotar um gasto, toque em Foi por impulso se ele não estava planejado. O Resumo do mês mostra quanto eles somaram."],
   [15, "broto", "Simular o futuro", "Arraste os controles e veja na hora quanto você teria em um ano, e quando cada meta ficaria pronta. Fica nos quadradinhos, lá em cima."],
   [15, "resumo", "Gráficos", "Toque em uma categoria, em um dia da semana ou em um lugar, e os outros gráficos mudam junto."],
-  [15, "limite", "Limites por categoria", "Um controle para cada uma, com a sua média marcada. Arraste para mudar."]
+  [15, "limite", "Limites por categoria", "Um controle para cada uma, com a sua média marcada. Arraste para mudar."],
+  [16, "limite", "Quanto dá para gastar hoje", "No Painel, já descontando o que você gastou no dia. Toque nele para mudar o limite do mês."],
+  [16, "pessoas", "Rachar a conta", "Ao anotar um gasto, escreva com quem dividiu. Fica só a sua parte, e o resto vai para Quem me deve, com a mensagem pronta."],
+  [16, "repete", "Parcelado ao anotar", "Escolha em quantas vezes, e o app cuida das parcelas."],
+  [16, "resumo", "Anotar vários", "Um em cada linha, do jeito que você fala. Ele entende ontem, dia 12 e em 3x."],
+  [16, "sino", "Lembrar de anotar", "Em Ajustes, ligue um aviso no fim do dia para quando você não anotou nada."],
+  [16, "coracao", "Desejos", "Anote o que quer comprar e veja em que dia cabe no seu dinheiro."],
+  [16, "etiqueta", "Categorias suas", "Em Limites, crie até quatro, com o nome e o desenho que quiser."],
+  [16, "grade", "Menos botões", "O que estava repetido saiu dos quadradinhos. Os seus dados continuam todos aqui."]
 ].filter(n => (n[1] !== "nuvem" || (nat && nat.nuvem)) && (n[0] !== 14 || temConta())); // só onde o celular sabe fazer
 function fNovidades() {
   const viu = D.ui.viu;
-  D.ui.viu = 15;
+  D.ui.viu = 16;
   salvar();
   const acha1 = t => NOVIDADES.find(n => n[2] === t), l = viu >= 2 ? NOVIDADES.filter(n => n[0] > viu) : [acha1("Painel novo"), acha1("Pergunte ao app"), [0, "ponto", "Calendário de horas", "Em Horas, toque nos dias que fez a 100% ou 70%. O app soma as horas e diz em que data elas caem."], acha1("Posso comprar?"), acha1("Plano das metas"), acha1("Conferir o holerite"),
     [0, "olho", "Esconder os valores", "Toque no olho lá em cima quando tiver gente por perto."], [0, "cadeado", "Senha e modo escuro", "Ligue em Ajustes, que fica nos quadradinhos lá em cima."]];
@@ -2356,7 +2487,7 @@ const A = {
   naoTrabalhei(d) { D.ui.naoExtra.push(d); salvar(); desenha(); avisa("Certo, sem hora extra nesse dia"); },
   emprestei() { fEmprestei(); }, editDeve(id) { fEmprestei(acha(D.deve, id)); },
   pagou(id) { const x = acha(D.deve, id); if (x && C.devem(x)) fPagou(x); else A.ir("deve"); },
-  lembrar(id) { const x = acha(D.deve, id), v = Rv(C.devem(x)); fMandar("Lembrar " + x.nome, `Oi, ${x.nome.split(" ")[0]}! Tudo bem? Passando para lembrar dos ${v} que te emprestei em ${diaMes(x.data)}${x.volta ? `, que a gente combinou para ${x.volta === hoje() ? "hoje" : diaMes(x.volta)}` : ""}. Pode me mandar no Pix? Obrigado!`); },
+  lembrar(id) { const x = acha(D.deve, id), v = Rv(C.devem(x)); fMandar("Lembrar " + x.nome, `Oi, ${x.nome.split(" ")[0]}! Tudo bem? Passando para lembrar ${x.de ? `da sua parte em ${x.de}, ${v}` : `dos ${v} que te emprestei em ${diaMes(x.data)}`}${x.volta ? `, que a gente combinou para ${x.volta === hoje() ? "hoje" : diaMes(x.volta)}` : ""}. Pode me mandar no Pix? Obrigado!`); },
   procurar(q) { A.verGastos(); setTimeout(() => { if (q) return casca.setState({ busca: q, diaF: null }); const b = $("#busca"); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: "center" }); } else avisa("Anote alguns gastos primeiro"); }, 60); },
   mesC(n) { mesC = somaMes(mesC, +n); diaC = mesC === mesHoje() ? hoje() : mesC + "-01"; desenha(); },
   diaC(d) { diaC = d; desenha(); },
@@ -2402,7 +2533,8 @@ const A = {
   },
   editReceb(id) { fReceb(acha(D.receb, id)); },
   editGasto(id) { fGasto(acha(D.gastos, id)); },
-  novaConta() { fConta(); },
+  novaConta() { fConta(); }, rachar(id) { if (id) fRachar(id); else fNovo({ rachar: true }); }, novaCat() { fCat(null); }, editCat(id) { fCat(acha(D.cats, id)); },
+  varios() { fVarios(); }, novoDesejo() { fDesejo(null); }, editDesejo(id) { fDesejo(acha(D.desejos, id)); }, verDesejo(id) { const x = acha(D.desejos, id); fPosso({ v: x.valor, nome: x.nome, desejo: id }); }, compreiDesejo(id) { const x = acha(D.desejos, id); fNovo({ valor: x.valor, nome: x.nome, cat: "Compras", desejo: id, pronto: true }); },
   editConta(id) { fConta(acha(D.contas, id)); },
   /** Marca ou desmarca o pagamento de uma conta fixa. O id vem como "conta@2027-01". */
   pagar(ref) {
@@ -2600,7 +2732,7 @@ document.addEventListener("change", e => {
   if (k === "copiaAuto") { if (!el.checked) return ligaCopia(false); el.checked = false; return fCopia(); }
   if (k === "falar") { D.ui.falar = el.checked; salvar(); return; }
   if (k === "sozinho") { D.ui.sozinho = el.checked; salvar(); return avisa(el.checked ? "As próximas versões entram sozinhas" : "O app só avisa quando sair versão nova"); }
-  if (k === "horaR" || k === "horaG") { if (el.value) D.avisos[k] = el.value; } else {
+  if (/^hora[RGD]$/.test(k)) { if (el.value) D.avisos[k] = el.value; } else {
     D.avisos[k] = el.checked;
     if (el.checked && nat && !nat.podeAvisar()) nat.pedirAvisos();
   }
@@ -2680,7 +2812,7 @@ desenha(true);
 agendar();
 contaComeca(perdeu || zerado);
 if (perdeu) avisa("Não consegui ler os dados antigos. Guardei uma cópia deles no celular.");
-if (D.ui.viu < 15) { if (PC && D.ui.viu < 3) { D.ui.viu = 15; guardaAqui(); } else fNovidades(); }
+if (D.ui.viu < 16) { if (PC && D.ui.viu < 3) { D.ui.viu = 16; guardaAqui(); } else fNovidades(); }
 autoLancar();
 atender();
 continuaInstalando();

@@ -3,7 +3,7 @@
    Este arquivo faz no navegador o que MainActivity.java faz lá: guarda os dados, lê o banco, fala, tranca e salva arquivos.
    O que usa a internet: a leitura do banco (Pluggy), as taxas (Banco Central) e, no PC, a conta (pc/conta-web.js). */
 (() => {
-  const VERSAO = "7.1", PLUGGY = "https://api.pluggy.ai", BC = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.";
+  const VERSAO = "7.2", PLUGGY = "https://api.pluggy.ai", BC = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.";
   const PC = document.documentElement.classList.contains("pc"), MARCA = PC ? "mdpc." : "md."; // cada um guarda no seu lugar
   const el = (s, r = document) => r.querySelector(s);
   const instalado = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;

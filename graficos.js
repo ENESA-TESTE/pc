@@ -1,13 +1,13 @@
 "use strict";
-/* Gráficos, em que tocar em um pedaço filtra os outros; Limites, com um controle para cada categoria; e Simular o futuro.
+/* Gráficos, em que tocar em um pedaço filtra os outros; Limites, com um controle para cada categoria; Simular o futuro; e Desejos.
    Carrega depois de app.js e usa as funções dele. No PC, a tabela de pc/mesa.js entra no lugar do Extrato. */
 (() => {
-  Object.assign(NOMES_T, { graficos: "Gráficos", limites: "Limites", futuro: "Simular o futuro" });
-  Object.assign(DA_BARRA, { graficos: "dinheiro", limites: "dinheiro", futuro: "metas" });
-  DENTRO.push("graficos", "limites", "futuro");
+  Object.assign(NOMES_T, { graficos: "Gráficos", limites: "Limites", futuro: "Simular o futuro", desejos: "Desejos" });
+  Object.assign(DA_BARRA, { graficos: "dinheiro", limites: "dinheiro", futuro: "metas", desejos: "metas" });
+  DENTRO.push("graficos", "limites", "futuro", "desejos");
   const semacento = C.simples, num0 = v => (D.ui.oculto ? "••••" : Math.round(v).toLocaleString("pt-BR"));
   const DS = [1, 2, 3, 4, 5, 6, 0]; // a semana começa na segunda, como a folha
-  let G = { per: "", cat: "", dia: null, nome: "" }, corte = { cat: "", p: 20 };
+  let G = { per: "", cat: "", dia: null, nome: "" };
   const PERS = () => { const a = mesHoje(); return [[a, "Este mês"], [somaMes(a, -1), "Mês passado"], ["3", "3 meses"], ["12", "12 meses"], ["tudo", "Tudo"]]; };
   const dentro = p => (p === "tudo" ? () => true : p.length < 7 ? d => d > C.somaDias(hoje(), -(p === "3" ? 91 : 365)) && d <= hoje() : d => d.startsWith(p));
   const passa = (g, sem) => (sem === "cat" || !G.cat || g.cat === G.cat) && (sem === "dia" || G.dia == null || dataDe(g.data).getDay() === G.dia) && (sem === "nome" || !G.nome || semacento(g.nome) === G.nome);
@@ -39,22 +39,10 @@
       <section class="blocoG"><div class="topoG"><h2>Por categoria</h2><p class="nota">Toque para filtrar tudo</p></div>${cs.map(x => `<button type="button" class="barraG" data-a="gCat" data-id="${x.c}" aria-pressed="${G.cat === x.c}" ${G.cat && G.cat !== x.c ? 'data-fora' : ""}>${icCat(x.c)}<span><span>${x.c}<b>${R(x.v)}</b></span><i style="width:${x.v / mc * 100}%"></i></span><em>${Math.round(x.v / tc * 100)}%</em></button>`).join("")}</section>
       <section class="blocoG"><div class="topoG"><h2>Dias da semana</h2><p class="nota">Em que dia você mais gasta</p></div><div class="colG sete">${dias.map(x => `<button type="button" data-a="gDia" data-id="${x.d}" aria-pressed="${G.dia === x.d}" ${G.dia != null && G.dia !== x.d ? "data-fora" : ""} aria-label="${DIAS[x.d]}, ${R(x.v)} em ${plural(x.n, "gasto", "gastos")}"><b>${x.v ? num0(x.v) : ""}</b><i style="height:${x.v / md * 150}px"></i><span>${DIAS[x.d].slice(0, 3)}</span></button>`).join("")}</div></section>
       <section class="blocoG"><div class="topoG"><h2>Onde mais foi</h2><p class="nota">Somando os de mesmo nome</p></div>${tn.map(x => `<button type="button" class="barraG" data-a="gNome" data-id="${esc(x.k)}" aria-pressed="${G.nome === x.k}" ${G.nome && G.nome !== x.k ? "data-fora" : ""}>${icCat(x.cat)}<span><span>${esc(x.nome)}<b>${R(x.v)}</b></span><i style="width:${x.v / mn * 100}%"></i></span><em>${x.n}x</em></button>`).join("")}</section>
-      <section class="blocoG"><div class="topoG"><h2>Os maiores</h2><p class="nota">Toque para abrir</p></div>${maiores.map(g => `<button type="button" class="linA" data-k="saiu|${esc(g.id)}" data-a="editGasto" data-id="${esc(g.id)}"><span><b>${esc(g.nome)}</b><small>${diaMes(g.data)}, ${g.cat}</small></span><b>${R(g.valor)}</b></button>`).join("")}</section>
-      <section class="blocoG larG" id="corteG">${corteG()}</section></div>`}`;
+      <section class="blocoG"><div class="topoG"><h2>Os maiores</h2><p class="nota">Toque para abrir</p></div>${maiores.map(g => `<button type="button" class="linA" data-k="saiu|${esc(g.id)}" data-a="editGasto" data-id="${esc(g.id)}"><span><b>${esc(g.nome)}</b><small>${diaMes(g.data)}, ${g.cat}</small></span><b>${R(g.valor)}</b></button>`).join("")}</section></div>`}`;
   }
-  /** E se eu gastar menos? Pela média dos últimos meses completos. */
+  /** Quanto sai por mês, pela média dos últimos meses completos. */
   const media = c => { const a = mesHoje(), ms = [1, 2, 3].map(n => somaMes(a, -n)).filter(m => D.gastos.some(g => g.data.startsWith(m))), usa = ms.length ? ms : [a]; return total(D.gastos.filter(g => (!c || g.cat === c) && usa.includes(g.data.slice(0, 7)))) / usa.length; };
-  function corteG() {
-    const cs = CATEGORIAS.filter(c => media(c) > 0);
-    if (!cs.length) return "";
-    if (!cs.includes(corte.cat)) corte.cat = cs.sort((a, b) => media(b) - media(a))[0];
-    return `<div class="topoG"><h2>E se eu gastar menos?</h2><p class="nota">Pela média dos últimos meses</p></div><div class="corteL"><div><div class="fichas">${CATEGORIAS.filter(c => media(c) > 0).map(c => `<button type="button" class="ficha" data-a="gCorte" data-id="${c}" aria-pressed="${c === corte.cat}">${c}</button>`).join("")}</div>
-      <label class="desl"><span>Cortar <b id="cortP">${corte.p}%</b> de ${corte.cat}</span><input type="range" min="0" max="100" step="5" value="${corte.p}" data-corte style="--p:${corte.p}%" aria-label="Quanto cortar de ${corte.cat}"></label></div><div class="caixG" id="cortR">${corteR()}</div></div>`;
-  }
-  function corteR() {
-    const md = media(corte.cat), v = cent(md * corte.p / 100);
-    return `<p><span>Hoje, por mês</span><b>${R(cent(md))}</b></p><p><span>Passaria a</span><b>${R(cent(md - v))}</b></p><p class="gr"><span>Sobra a mais em 1 ano</span><b>${R(cent(v * 12))}</b></p>`;
-  }
   casca.v_graficos = () => {
     if (!G.per) G.per = mesHoje();
     const ok = dentro(G.per), l = D.gastos.filter(g => ok(g.data) && passa(g)), t = total(l), nd = new Set(l.map(g => g.data)).size, onde = { 3: "nos últimos 3 meses", 12: "nos últimos 12 meses", tudo: "ao todo" }[G.per] || "em " + nomeMes(G.per);
@@ -62,10 +50,9 @@
   };
   const vira = (k, v) => { G[k] = G[k] === v ? (k === "dia" ? null : "") : v; desenha(); };
   Object.assign(A, {
-    gPer(p) { G.per = p; desenha(); }, gCat(c) { vira("cat", c); }, gDia(d) { vira("dia", +d); }, gNome(k) { vira("nome", k); }, gTira(k) { G[k] = k === "dia" ? null : ""; desenha(); }, gCorte(c) { corte.cat = c; desenha(); },
+    gPer(p) { G.per = p; desenha(); }, gCat(c) { vira("cat", c); }, gDia(d) { vira("dia", +d); }, gNome(k) { vira("nome", k); }, gTira(k) { G[k] = k === "dia" ? null : ""; desenha(); },
     gTabela() { if (!PC) return A.verGastosMes(G.per); Mesa.abreTabela({ tipo: "gastos", cat: G.cat, per: G.per.length === 7 ? G.per : G.per === "tudo" ? "tudo" : hoje().slice(0, 4), q: G.nome ? (D.gastos.find(g => semacento(g.nome) === G.nome) || { nome: "" }).nome : "" }); }
   });
-  document.addEventListener("input", e => { const c = e.target.dataset; if (c.corte === undefined) return; corte.p = +e.target.value; e.target.style.setProperty("--p", corte.p + "%"); $("#cortP").textContent = corte.p + "%"; $("#cortR").innerHTML = corteR(); });
   const olhaG = e => {
     const g = e.target.closest && e.target.closest(".acG"), some = () => $$(".acG").forEach(x => { x.children[1].hidden = x.children[2].hidden = true; });
     if (!g) return some();
@@ -94,7 +81,7 @@
   casca.v_limites = () => {
     const m = mesHoje(), foi = C.gastosDia(D, m), st = soma(CATEGORIAS, c => D.tetos[c] || 0), passou = CATEGORIAS.filter(c => D.tetos[c] && gastoCat(m, c) > D.tetos[c]);
     return { v: D.limite ? cent(D.limite - foi) : foi, rotulo: D.limite ? (D.limite < foi ? "Passou do limite do mês" : `Resta do limite de ${mesDe(m)}`) : `Gastos do dia a dia em ${mesDe(m)}`, resumo: passou.length ? `Passou em ${passou.join(", ").replace(/, ([^,]*)$/, " e $1")}` : D.limite || st ? "Nenhuma categoria passou" : "Arraste para escolher um limite", temCorpo: true,
-      corpo: `<div class="topoG"><h2>Arraste para mudar o limite</h2><p class="legenda"><span><i class="q1"></i>Já foi</span><span><i class="riscoL"></i>Sua média</span></p></div>${["*", ...CATEGORIAS].map(linhaL).join("")}<div class="peL"><p>${st ? `As categorias somam <b>${R(st)}</b>${D.limite ? `, e o mês todo, <b>${R(D.limite)}</b>` : ""}.` : "O app avisa quando você chega perto e quando passa."}</p><button type="button" class="bot leve peq" data-a="limMedia">Usar a minha média, com 10% a menos</button>${st ? '<button type="button" class="link" data-a="limTira">Tirar das categorias</button>' : ""}</div>` };
+      corpo: `<div class="topoG"><h2>Arraste para mudar o limite</h2><p class="legenda"><span><i class="q1"></i>Já foi</span><span><i class="riscoL"></i>Sua média</span></p></div>${["*", ...CATEGORIAS].map(linhaL).join("")}<div class="peL"><p>${st ? `As categorias somam <b>${R(st)}</b>${D.limite ? `, e o mês todo, <b>${R(D.limite)}</b>` : ""}.` : "O app avisa quando você chega perto e quando passa."}</p><button type="button" class="bot leve peq" data-a="limMedia">Usar a minha média, com 10% a menos</button>${st ? '<button type="button" class="link" data-a="limTira">Tirar das categorias</button>' : ""}</div><section class="blocoG suasC"><div class="topoG"><h2>Suas categorias</h2><p class="nota">Além das que já vêm no app</p></div><div class="fichas">${D.cats.map(c => `<button type="button" class="ficha" data-a="editCat" data-id="${esc(c.id)}">${icCat(c.nome)}${c.nome}</button>`).join("")}${D.cats.length < C.MAXCATS ? `<button type="button" class="ficha" data-a="novaCat">${ico("mais")}Nova categoria</button>` : ""}</div></section>` };
   };
   document.addEventListener("input", e => {
     const c = e.target.dataset.lim;
@@ -111,6 +98,20 @@
   });
   A.limMedia = () => { const l = CATEGORIAS.filter(c => media(c) >= 10); if (!l.length) return avisa("Ainda não há gastos para fazer a média"); muda(() => l.forEach(c => { D.tetos[c] = redondo(media(c) * 0.9); }), `Limite em ${plural(l.length, "categoria", "categorias")}`); };
   A.limTira = () => muda(() => { D.tetos = {}; }, "Categorias sem limite");
+
+  /* ---------- desejos ---------- */
+  const julga = x => casca.mem("des" + x.id + x.valor, () => C.posso(D, x.valor, 1, hoje()));
+  const dizD = r => (r.cabe ? ["sim", "Cabe hoje", ""] : r.aperta ? ["quase", "Aperta hoje", r.quando ? `Sem apertar, em ${quandoFica(r.quando)}` : "Usa o que está reservado para o mês"] : ["nao", r.quando ? `Cabe em ${quandoFica(r.quando)}` : "Ainda sem data", r.quando ? "Pelo que está previsto" : "Não cabe nos próximos 12 meses"]);
+  casca.v_desejos = () => {
+    const l = D.desejos.map(x => ({ x, r: julga(x) })).sort((a, b) => (a.r.cabe !== b.r.cabe ? (a.r.cabe ? -1 : 1) : a.x.valor - b.x.valor)), n = l.filter(y => y.r.cabe).length;
+    return { v: soma(D.desejos, x => x.valor), rotulo: "Tudo que está na lista", resumo: !l.length ? "Nada por enquanto" : `${plural(l.length, "coisa", "coisas")}. ${n ? `${plural(n, "cabe", "cabem")} no que está livre hoje` : "Nenhuma cabe hoje"}`, temCorpo: true,
+      corpo: `${l.length ? `<div class="gradD">${l.map(({ x, r }) => {
+        const [c, t, s1] = dizD(r), dias = diasEntre(x.data, hoje());
+        return `<article class="desejo"><button type="button" class="desN" data-a="editDesejo" data-id="${esc(x.id)}" aria-label="Mudar ${esc(x.nome)}"><span><b>${esc(x.nome)}</b><small>${dias ? `na lista há ${plural(dias, "dia", "dias")}` : "entrou hoje"}</small></span><b>${R(x.valor)}</b></button>
+          <p class="desV ${c}">${ico(c === "sim" ? "check" : c === "quase" ? "info" : "contagem")}<span><b>${t}</b>${r.cabe ? `Sobram ${R(cent(r.folga - x.valor))} livres depois` : s1}${r.metas.length ? `. ${r.metas.length > 1 ? `${r.metas.length} metas atrasam` : `${esc(nomeMeta(acha(D.metas, r.metas[0].id)))} atrasa`}` : ""}</span></p>
+          <div><button type="button" class="bot leve peq" data-a="verDesejo" data-id="${esc(x.id)}">Ver melhor</button><button type="button" class="bot peq" data-a="compreiDesejo" data-id="${esc(x.id)}">Comprei</button></div></article>`; }).join("")}</div>` : `<div class="vazio"><b>O que você quer comprar?</b><p>Anote o preço. O app diz em que dia cabe no seu dinheiro, e você decide com calma.</p></div>`}
+        <button type="button" class="bot ${l.length ? "leve" : ""} larg novoD" data-a="novoDesejo">${ico("mais")}Pôr um desejo</button>${l.length ? '<p class="nota">Cada um é visto sozinho, com o que está anotado hoje. Nada é descontado.</p>' : ""}` };
+  };
 
   /* ---------- simular o futuro ---------- */
   const ANO = 365, PASSO = 5; // um ponto a cada cinco dias

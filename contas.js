@@ -15,7 +15,14 @@
     reducao: 978.62,
     fator: 0.133145
   };
-  const CATEGORIAS = ["Comida", "Transporte", "Contas", "Casa", "Saúde", "Compras", "Lazer", "Outros"];
+  const BASICAS = ["Comida", "Transporte", "Contas", "Casa", "Saúde", "Compras", "Lazer", "Outros"], CATEGORIAS = [...BASICAS], MAXCATS = 4;
+  /** As categorias que a pessoa criou entram antes de Outros. A lista é a mesma em todo o app, por isso muda no lugar. */
+  function usaCats(cats) { CATEGORIAS.splice(0, CATEGORIAS.length, ...BASICAS.slice(0, -1), ...(cats || []).map(c => c.nome), "Outros"); }
+  const NOME_CAT = /^[\p{L}\d][\p{L}\d -]*$/u;
+  function lerCats(l) {
+    const visto = new Set(BASICAS.map(simples));
+    return (Array.isArray(l) ? l : []).filter(c => { const n = c && typeof c.nome === "string" ? c.nome.trim() : "", k = simples(n); if (!n || n.length > 12 || !NOME_CAT.test(n) || visto.has(k)) return false; visto.add(k); return true; }).slice(0, MAXCATS).map(c => ({ id: texto(c.id, "c-" + simples(c.nome)), nome: c.nome.trim(), ic: /^[a-zA-Z]{2,12}$/.test(c.ic) ? c.ic : "etiqueta", cor: Number.isInteger(c.cor) && c.cor >= 0 && c.cor < MAXCATS ? c.cor : 0 }));
+  }
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
@@ -259,13 +266,13 @@
     const agora = iso(new Date()).slice(0, 7);
     return {
       v: 2,
-      receb: [], gastos: [], contas: [], metas: [], datas: [], deve: [], tetos: {}, troco: null, casa: null,
+      receb: [], gastos: [], contas: [], metas: [], datas: [], deve: [], tetos: {}, troco: null, casa: null, cats: [], desejos: [],
       sal: { bruto: 0, divisor: 220, vt: false, outros: 0, dsr: false, diaA: 20, diaR: 5, jornada: [...JORNADA], depois: false, fecha: 20, uteis: true, antes: true, admissao: null, fgts: null, auto: true, autoAte: agora, auto13: 0, meses: {} },
       tabela: null,
       banco: null,
       mercado: null,
       limite: 0,
-      avisos: { receber: true, guardar: true, contas: true, banco: true, datas: true, mes: true, semana: true, deve: true, extra: true, horaR: "09:00", horaG: "18:00" },
+      avisos: { receber: true, guardar: true, contas: true, banco: true, datas: true, mes: true, semana: true, deve: true, extra: true, dia: false, horaD: "21:00", horaR: "09:00", horaG: "18:00" },
       ui: { tema: "auto", cor: "azul", oculto: false, viu: 0, todos: false, sozinho: true, curva: false, sobra: 0, semCopia: false, semNuvem: false, semConta: false, mesV: "", semV: "", nao: [], falar: true, naoExtra: [], copiaEm: "", calEm: "" }
     };
   }
@@ -321,8 +328,9 @@
   function migrar(d) {
     if (!d || typeof d !== "object" || (d.v !== 1 && d.v !== 2)) return null;
     if (!Array.isArray(d.receb) || !Array.isArray(d.gastos) || !Array.isArray(d.metas) || !d.sal || !d.avisos) return null;
-    const s = d.sal, n = { v: 2 };
+    const s = d.sal, n = { v: 2, cats: lerCats(d.cats) };
     let seq = 0;
+    const VALEM = [...BASICAS, ...n.cats.map(c => c.nome)];
     const id = x => texto(x.id, "x" + Date.now().toString(36) + seq++);
 
     n.receb = d.receb.filter(r => r && ehData(r.data)).map(r => {
@@ -331,7 +339,7 @@
       if (texto(r.mov, "")) x.mov = r.mov;
       return x;
     });
-    const cat = c => (CATEGORIAS.includes(c) ? c : "Outros"), ehMes = m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+    const cat = c => (VALEM.includes(c) ? c : "Outros"), ehMes = m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
     n.gastos = d.gastos.filter(g => g && ehData(g.data) && num(g.valor, null) != null).map(g => {
       const x = { id: id(g), nome: texto(g.nome, "Gasto"), valor: g.valor, data: g.data, cat: cat(g.cat) };
       if (texto(g.conta, "") && ehMes(g.cm)) { x.conta = g.conta; x.cm = g.cm; } // pagamento de uma conta fixa
@@ -355,12 +363,13 @@
     }));
 
     n.datas = (Array.isArray(d.datas) ? d.datas : []).filter(x => x && ehData(x.data)).map(x => ({ id: id(x), nome: texto(x.nome, "Data"), data: x.data, ...(ehData(x.ate) && x.ate > x.data ? { ate: x.ate } : {}), ...(num(x.v, 0) > 0 ? { v: x.v } : {}) }));
-    n.deve = (Array.isArray(d.deve) ? d.deve : []).filter(x => x && num(x.valor, 0) > 0 && ehData(x.data)).map(x => ({ id: id(x), nome: texto(x.nome, "Alguém"), valor: x.valor, data: x.data, volta: ehData(x.volta) ? x.volta : null, pagos: (Array.isArray(x.pagos) ? x.pagos : []).filter(p => p && ehData(p.d) && num(p.v, 0) > 0).map(p => ({ d: p.d, v: p.v })), ...(texto(x.mov, "") ? { mov: x.mov } : {}) }));
+    n.deve = (Array.isArray(d.deve) ? d.deve : []).filter(x => x && num(x.valor, 0) > 0 && ehData(x.data)).map(x => ({ id: id(x), nome: texto(x.nome, "Alguém"), valor: x.valor, data: x.data, volta: ehData(x.volta) ? x.volta : null, ...(texto(x.de, "") ? { de: x.de } : {}), pagos: (Array.isArray(x.pagos) ? x.pagos : []).filter(p => p && ehData(p.d) && num(p.v, 0) > 0).map(p => ({ d: p.d, v: p.v })), ...(texto(x.mov, "") ? { mov: x.mov } : {}) }));
     n.troco = d.troco && TROCOS.includes(d.troco.de) && ehData(d.troco.desde) ? { meta: texto(d.troco.meta, ""), de: d.troco.de, desde: d.troco.desde } : null;
+    n.desejos = (Array.isArray(d.desejos) ? d.desejos : []).filter(x => x && num(x.valor, 0) > 0 && ehData(x.data)).map(x => ({ id: id(x), nome: texto(x.nome, "Desejo"), valor: x.valor, data: x.data }));
     const k = d.casa;
     n.casa = k && num(k.valor, 0) > 0 ? { valor: k.valor, entrada: num(k.entrada, 0), juros: num(k.juros, 8), anos: Math.min(35, Math.max(5, Math.round(num(k.anos, 35)))), tipo: k.tipo === "price" ? "price" : "sac" } : null;
 
-    n.tetos = Object.fromEntries(Object.entries(d.tetos || {}).filter(([k, v]) => CATEGORIAS.includes(k) && num(v, 0) > 0)); // limite por categoria
+    n.tetos = Object.fromEntries(Object.entries(d.tetos || {}).filter(([k, v]) => VALEM.includes(k) && num(v, 0) > 0)); // limite por categoria
     const meses = {};
     if (d.v === 1) {
       const m = /^\d{4}-\d{2}$/.test(s.mes) ? s.mes : "2027-01";
@@ -391,7 +400,7 @@
     n.tabela = t && Array.isArray(t.inss) && t.inss.length === 4 && t.inss.every((v, i) => num(v, 0) > (i ? t.inss[i - 1] : 0)) && num(t.ano, 0) > 2000
       ? { ano: t.ano, inss: [...t.inss] } : null;
     n.limite = num(d.limite, 250);
-    n.avisos = { receber: d.avisos.receber !== false, guardar: d.avisos.guardar !== false, contas: d.avisos.contas !== false, banco: d.avisos.banco !== false, datas: d.avisos.datas !== false, mes: d.avisos.mes !== false, semana: d.avisos.semana !== false, deve: d.avisos.deve !== false, extra: d.avisos.extra !== false, horaR: hora(d.avisos.horaR, "09:00"), horaG: hora(d.avisos.horaG, "18:00") };
+    n.avisos = { receber: d.avisos.receber !== false, guardar: d.avisos.guardar !== false, contas: d.avisos.contas !== false, banco: d.avisos.banco !== false, datas: d.avisos.datas !== false, mes: d.avisos.mes !== false, semana: d.avisos.semana !== false, deve: d.avisos.deve !== false, extra: d.avisos.extra !== false, dia: d.avisos.dia === true, horaD: hora(d.avisos.horaD, "21:00"), horaR: hora(d.avisos.horaR, "09:00"), horaG: hora(d.avisos.horaG, "18:00") };
     n.banco = lerBanco(d.banco);
     n.mercado = lerMercado(d.mercado);
     const ui = d.ui || {};
@@ -401,12 +410,16 @@
   }
 
   /* ---------- a mesma conta em dois aparelhos ---------- */
-  const FORMATO = 1; // muda só se uma versão antiga do app puder estragar os dados da nova
+  const FORMATO = 2; // 2: tem categorias ou desejos, que as versões até a 7.1 apagariam. Sem eles, vai como 1, e as antigas continuam trocando.
+  // muda só se uma versão antiga do app puder estragar os dados da nova
   const objeto = x => !!x && typeof x === "object" && !Array.isArray(x), comId = l => l.every(x => objeto(x) && typeof x.id === "string");
   /** Texto igual para dados iguais: o banco de dados devolve os nomes em outra ordem. */
   const canon = x => (Array.isArray(x) ? "[" + x.map(canon).join() + "]" : objeto(x) ? "{" + Object.keys(x).filter(k => x[k] !== undefined).sort().map(k => JSON.stringify(k) + ":" + canon(x[k])).join() + "}" : JSON.stringify(x === undefined ? null : x));
   /** O que vai para a conta. A aparência e as taxas são de cada aparelho. As chaves do banco nunca estão aqui. */
-  function paraConta(D) { const { ui, mercado, ...x } = D; return { ...x, f: FORMATO }; }
+  function paraConta(D) {
+    const { ui, mercado, cats, desejos, ...x } = D, mais = { ...(cats && cats.length ? { cats } : {}), ...(desejos && desejos.length ? { desejos } : {}) };
+    return { ...x, ...mais, f: Object.keys(mais).length ? 2 : 1 };
+  }
   /** O caminho de volta: os dados da conta com a aparência deste aparelho. Devolve null se não der para usar. */
   function daConta(x, D) { if (!objeto(x)) return null; const { f, ...d } = x; return migrar({ ...d, ui: D.ui, mercado: D.mercado }); }
   /** Junta o que mudou aqui (m) com o que mudou no outro aparelho (d). A base (b) é a última versão que os dois tinham.
@@ -735,6 +748,19 @@
     return { x, n, de, foi, hoje, resta: cent(x.v - foi), porDia: cent(Math.max(0, x.v - foi + hoje) / (de - n + 1)) };
   }
 
+  /** Quanto ainda dá para gastar hoje: da folga, se for dia dela, ou do limite do mês. Sem limite, devolve null. */
+  function porHoje(D, dia) {
+    const m = dia.slice(0, 7), n = ultimoDia(m) - +dia.slice(8) + 1, fg = folgaDe(D, dia), livre = Math.max(0, totais(D).livre), foi = soma(D.gastos.filter(g => !g.conta && g.data === dia), g => g.valor);
+    if (fg) return { de: "folga", x: fg.x, n, foi: fg.hoje, porDia: fg.porDia, v: cent(fg.porDia - fg.hoje), so: false };
+    if (!D.limite) return null;
+    const mes = gastosDia(D, m), tem = cent(D.limite - mes + foi), porDia = cent(Math.max(0, tem) / n), v = cent(porDia - foi);
+    return { de: "limite", n, foi, mes, porDia, v: Math.min(v, livre), so: v > livre, resta: cent(tem - foi) };
+  }
+  /** Divide uma conta por igual entre a pessoa e mais n. O centavo que não divide fica com ela. */
+  function rachar(v, n) { const parte = Math.floor(Math.round(v * 100) / (n + 1)) / 100; return { parte, minha: cent(v - parte * n) }; }
+  /** "João, Maria e Zé" em três nomes. */
+  const nomesDe = t => [...new Set(String(t || "").split(/\s*(?:[,;+\n]|\se\s)\s*/i).map(x => x.trim()).filter(Boolean))].slice(0, 12).map(x => x[0].toUpperCase() + x.slice(1));
+
   /* ---------- conferir o holerite ---------- */
   /** Compara, linha por linha, o que veio no holerite com a conta do app. "h" só tem as linhas que a pessoa digitou. */
   function confere(D, f, h) {
@@ -1025,6 +1051,10 @@
     if (eh(/quanto (eu |ainda |ja )*(posso|da (pra|para)|consigo) gasta/) || eh(/\blimite\b/)) {
       const fg = folgaDe(D, dia), resta = cent(D.limite - gastosDia(D, m)), n = ultimoDia(m) - +dia.slice(8) + 1;
       if (fg) return { v: Math.max(0, cent(fg.porDia - fg.hoje)), rot: "Ainda dá para gastar hoje", fala: `Na ${fg.x.nome}, dá ${R$(fg.porDia)} por dia. Hoje já foram ${R$(fg.hoje)}, e restam ${R$(Math.max(0, fg.resta))} até ${dm(fimDaData(fg.x))}.` };
+      if (eh(/hoje/) && D.limite && resta >= 0) {
+        const p = porHoje(D, dia);
+        return { v: Math.max(0, p.v), rot: "Ainda dá para gastar hoje", tom: p.v <= 0 ? "quase" : "", fala: `${p.v > 0 ? `Hoje ainda dá para gastar ${R$(p.v)}` : "O de hoje já foi"}${p.foi ? `. Já foram ${R$(p.foi)}` : ""}. Restam ${R$(resta)} do limite de ${R$(D.limite)} para ${dias(n)}.`, ver: { a: "verGastos", nome: "Ver gastos" } };
+      }
       if (D.limite) return { v: eh(/hoje|por dia/) ? Math.max(0, cent(resta / n)) : Math.max(0, resta), rot: eh(/hoje|por dia/) ? "Por dia, até o fim do mês" : "Resta do limite do mês", tom: resta < 0 ? "nao" : "", fala: resta < 0 ? `O limite do mês já passou: foram ${R$(-resta)} a mais que os ${R$(D.limite)}.` : `Restam ${R$(resta)} do limite de ${R$(D.limite)}. Até o fim do mês, dá ${R$(cent(resta / n))} por dia.`, ver: { a: "verGastos", nome: "Ver gastos" } };
       return { v: Math.max(0, folga), rot: "Livre, fora o que está reservado", fala: folga > 0 ? `Você tem ${R$(folga)} livres, fora as contas e o que está reservado. Até o fim do mês, dá ${R$(cent(folga / n))} por dia.` : "Hoje, tudo o que está livre já tem destino: contas, hábitos ou a folga.", ver: { a: "limite", nome: "Pôr um limite" } };
     }
@@ -1196,6 +1226,28 @@
   const UNIDADES = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, catorze: 14, quatorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
     vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, trezentos: 300, quatrocentos: 400, quinhentos: 500, seiscentos: 600, setecentos: 700, oitocentos: 800, novecentos: 900 };
   /** Entende "mercado 45 reais", "gastei 12 e 50 na padaria" ou "recebi duzentos reais do João". */
+  const SEMANA = ["domingo", "segunda(?:-feira)?", "ter[çc]a(?:-feira)?", "quarta(?:-feira)?", "quinta(?:-feira)?", "sexta(?:-feira)?", "s[áa]bado"];
+  /** Tira da frase o dia ("ontem", "12/12", "dia 5", "no sábado") e as parcelas ("em 3x", "3x de 50"). Sem o ano, vale o dia mais perto. */
+  function tiraDia(frase, dia) {
+    let s = " " + String(frase || "").replace(/\s+/g, " ") + " ", data = null, vezes = null, daParcela = false;
+    const tira = (re, f) => { if (data) return; const m = re.exec(s), d = m && f(m); if (d) { data = d; s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length); } }, passado = d => (d > dia ? null : d);
+    tira(/[ ,](?:n?o? ?dia )?(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?=[ ,.;:-])/i, m => { const d = `${m[3] ? (m[3].length === 2 ? "20" : "") + m[3] : dia.slice(0, 4)}-${p2(+m[2])}-${p2(+m[1])}`; const x = +dia.slice(0, 4) - 1 + d.slice(4); return !ehData(d) ? null : d <= dia || m[3] || !ehData(x) || diasEntre(x, dia) > 180 ? d : x; });
+    tira(/[ ,]anteontem(?=[ ,.])/i, () => somaDias(dia, -2)); tira(/[ ,]ontem(?: (?:de|à|a) (?:noite|tarde|manhã|manha))?(?=[ ,.])/i, () => somaDias(dia, -1)); tira(/[ ,]hoje(?=[ ,.])/i, () => dia);
+    tira(/[ ,](?:no )?dia (\d{1,2})(?=[ ,.])/i, m => { const n = +m[1]; if (n < 1 || n > 31) return null; const a = dia.slice(0, 7), d = n > ultimoDia(a) ? null : a + "-" + p2(n), b = somaMes(a, -1); return d && d <= dia ? d : n <= ultimoDia(b) ? b + "-" + p2(n) : null; });
+    SEMANA.forEach((n, i) => tira(new RegExp(`[ ,](?:n[oa]|nest[ea]|ness[ea]) (?:últim[oa] )?${n}(?: passad[oa])?(?=[ ,.])`, "i"), () => passado(somaDias(dia, -((dataDe(dia).getDay() - i + 7) % 7)))));
+    const v = /[ ,](?:em |de )?(\d{1,2}) ?(?:x|vezes|parcelas)(?: (de)(?= (?:R\$ ?)?\d))?(?=[ ,.])/i.exec(s);
+    if (v && +v[1] >= 2 && +v[1] <= 24) { vezes = +v[1]; daParcela = !!v[2]; s = s.slice(0, v.index) + " " + s.slice(v.index + v[0].length); }
+    return { data, vezes, daParcela, resto: s.replace(/^[ ,;-]+|[ ,;-]+$/g, "").replace(/\s+/g, " ") };
+  }
+  /** O mesmo que lerFala, entendendo também o dia e as parcelas. */
+  function lerGasto(frase, dia) {
+    const t = tiraDia(frase, dia), q = /^(\d{1,2}) (?!(?:reais|real|contos?|pila|mil|e)\b)(?=[a-zà-ú]{3,}.*\d)/i.exec(t.resto), f = lerFala(q ? t.resto.slice(q[0].length) : t.resto); // "2 pizzas 80": o 2 é quantas
+    if (q && f.valor) f.nome = `${q[1]} ${f.nome.toLowerCase()}`;
+    const so = f.tipo === "gasto" ? t.vezes : null;
+    return { ...f, data: t.data, ...(so ? { vezes: so, valor: f.valor && t.daParcela ? cent(f.valor * so) : f.valor } : {}) };
+  }
+  /** Várias linhas de uma vez: "uber 22", "mercado 85,90 ontem". O que não der para entender volta com "erro". */
+  const lerVarias = (texto, dia) => String(texto || "").split(/[\n;]+/).map(x => x.trim()).filter(Boolean).slice(0, 100).map(linha => { const f = lerGasto(linha, dia); return { linha, ...f, data: f.data || dia, nome: f.nome || f.cat, erro: !f.valor ? "Faltou o valor" : !["gasto", "receb"].includes(f.tipo) ? "Anote este sozinho" : "" }; });
   function lerFala(dita) {
     const imp = /\bpor impulso\b/i.test(dita), frase = imp ? dita.replace(/,? *(foi )?por impulso\b/i, " ") : dita;
     const pal = String(frase || "").replace(/R\$\s*/gi, " ").replace(/(\d)\s*(reais|real)\b/gi, "$1 $2").replace(/[!?;:]+/g, " ").trim().split(/\s+/).filter(Boolean);
@@ -1293,10 +1345,10 @@
     ["Comida", /ifood|rappi|restaur|lanch|pizz|hambur|burg|padaria|panific|supermerc|mercad|atacad|carone|extrabom|assai|acougue|hortifr|sorvet|\bcafe|churrasc|acai|almoc|jantar|feira|comida|salgad|marmit|food|eating|grocer/],
     ["Saúde", /farmac|drogar|drogasil|pacheco|hospital|clinica|laborat|odonto|dentist|medic|remedio|consulta|exame|health|pharma/],
     ["Contas", /\bvivo\b|\bclaro\b|\btim\b|\boi\b|telecom|internet|fibra|\bedp\b|energia|cesan|saneam|condomin|fatura|boleto|recarga|\bluz\b|\bagua\b|celular|utilit|electric|water|mobile/],
-    ["Casa", /aluguel|imobili|leroy|material de constr|constru|moveis|\bgas\b|botijao|limpeza|hous|rent\b/],
+    ["Casa", /geladeira|\bfogao|microondas|colchao|guarda.?roupa|lava.?roupa|aluguel|imobili|leroy|material de constr|constru|moveis|\bgas\b|botijao|limpeza|hous|rent\b/],
     ["Lazer", /netflix|spotify|disney|\bhbo\b|prime video|youtube|globoplay|cinema|cinemark|ingresso|show\b|festa|cerveja|jogo\b|steam\b|playstation|xbox|nintendo|\bbar\b|hotel|airbnb|booking|\blatam\b|leisure|stream|entertain|travel/]
   ];
-  const categoria = t => { const s = simples(t), x = PISTAS.find(([, r]) => r.test(s)); return x ? x[0] : "Outros"; };
+  const categoria = t => { const s = simples(t), sua = CATEGORIAS.find(c => !BASICAS.includes(c) && new RegExp("\\b" + simples(c).replace(/[^a-z0-9 ]/g, "") + "\\b").test(s)), x = sua ? [sua] : PISTAS.find(([, r]) => r.test(s)); return x ? x[0] : "Outros"; };
   // dinheiro que só mudou de lugar: não é gasto nem recebimento
   const INTERNO = /\b(aplicac|resgate|investiment|poupanca|cofrinho|cofre\b|cdb\b|lc[ia]\b|tesouro direto|same person transfer)|mesma titularidade/;
   /** "COMPRA CARTAO DEB 24/12 IFOOD *IFOOD" vira "Ifood"; quem pagou ou recebeu o Pix vale mais que a descrição. */
@@ -1468,6 +1520,8 @@
     }
     if (D.avisos.mes && (D.receb.length || D.gastos.length)) for (let i = 0, m = dia.slice(0, 7); i < 3; i++) { const foi = m; m = somaMes(m, 1); lista.push({ data: m + "-01", hora: D.avisos.horaR, tela: "mes", titulo: `Como foi ${MESES[+foi.slice(5) - 1]}?`, texto: "Veja quanto entrou, saiu e foi guardado." }); }
     if (D.avisos.semana && (D.receb.length || D.gastos.length)) for (let i = 0; i < 3; i++) lista.push(avisoDaSemana(D, somaDias(segundaDe(dia), 7 * i), !i));
+    // no fim do dia, só se nada foi anotado nele
+    if (D.avisos.dia) for (let i = 0, d = dia; i < 7; i++, d = somaDias(d, 1)) if (!D.gastos.some(g => g.data === d && !g.conta)) lista.push({ data: d, hora: D.avisos.horaD, tela: "gasto", titulo: "Gastou alguma coisa hoje?", texto: "Anote agora, enquanto lembra. Se não gastou, melhor ainda." });
     const agora = dia + horaAgora;
     return lista.filter(a => a.data + a.hora > agora).sort((a, b) => (a.data + a.hora < b.data + b.hora ? -1 : 1)).slice(0, 60);
   }
@@ -1572,7 +1626,7 @@
     ALIQUOTAS, TABELA, IR, CATEGORIAS, MESES, DIAS, JORNADA,
     cent, soma, fmt, fmtHoras, valor,
     iso, dataDe, ehData, somaDias, diasEntre, somaMes, mesesEntre, ultimoDia, noMes, nomeMes, feriados, diasDoMes,
-    inss, irrf, horas, salario, horasDe, folha, mudaDepois, mudaRegra, periodo, folhaDoDia, dadosDaFolha, diasDaFolha, decimo, ferias, fgtsEm, alvoEm, partesDe, acertaAlvo, pagarParte, desfazParte, mesNovo, inicial, migrar, FORMATO, canon, paraConta, daConta, juntarDados, temDados, BASE, CAMBIO, irDe, rende, moeda, troca, lerFala, lerExtra, entradas, previsao, posso, porCategoria, ultimosMeses, totais, contasDe, gastosDia, deixarMes, deixar, sugestao, quintoUtil, ONDE, doHabito, habitosDevidos, proximoHabito, vezesDoMes, carne, sequencia, virouCostume, lotes, rendeu, projeta, fechamento, evolucao, parecemConta, TROCOS, trocoDe, troco, devem, emprestado, comDinheiro, noPeriodo, fimDaData, gastoNaData, reserva, folgaDe, lerHolerite, confere, fechaQueBate, simulaExtras, folhasAbertas, diasDeFolga, paraGanhar, nomeDias, querMais, pequenos, impulsos, trabalho, comparaParcelas, segura, financia, cabeNaRenda, faltaMarcar, agenda, diaADia, ehPergunta, periodoDe, dataAlvo, pergunta, resta, simples, plano, resumo, repetidos, porMes, movimentos, parece, naConta, vale, explica, anotarMovimento, chave, reconhece, receberMovimentos, categoria, limpaNome, avisos, paraCalendario, calendario, planilha, saidas, acertaDatas, refDe, segundaDe, semana
+    inss, irrf, horas, salario, horasDe, folha, mudaDepois, mudaRegra, periodo, folhaDoDia, dadosDaFolha, diasDaFolha, decimo, ferias, fgtsEm, alvoEm, partesDe, acertaAlvo, pagarParte, desfazParte, mesNovo, inicial, migrar, FORMATO, canon, porHoje, lerGasto, lerVarias, rachar, nomesDe, paraConta, daConta, usaCats, MAXCATS, BASICAS, NOME_CAT, juntarDados, temDados, BASE, CAMBIO, irDe, rende, moeda, troca, lerFala, lerExtra, entradas, previsao, posso, porCategoria, ultimosMeses, totais, contasDe, gastosDia, deixarMes, deixar, sugestao, quintoUtil, ONDE, doHabito, habitosDevidos, proximoHabito, vezesDoMes, carne, sequencia, virouCostume, lotes, rendeu, projeta, fechamento, evolucao, parecemConta, TROCOS, trocoDe, troco, devem, emprestado, comDinheiro, noPeriodo, fimDaData, gastoNaData, reserva, folgaDe, lerHolerite, confere, fechaQueBate, simulaExtras, folhasAbertas, diasDeFolga, paraGanhar, nomeDias, querMais, pequenos, impulsos, trabalho, comparaParcelas, segura, financia, cabeNaRenda, faltaMarcar, agenda, diaADia, ehPergunta, periodoDe, dataAlvo, pergunta, resta, simples, plano, resumo, repetidos, porMes, movimentos, parece, naConta, vale, explica, anotarMovimento, chave, reconhece, receberMovimentos, categoria, limpaNome, avisos, paraCalendario, calendario, planilha, saidas, acertaDatas, refDe, segundaDe, semana
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.Contas = api;

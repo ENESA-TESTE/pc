@@ -36,8 +36,10 @@
   };
   const molde = (i, d) => { const r = C.repetidos(D, hoje())[+i]; if (r) anotar({ nome: r.nome, valor: r.valor, data: d, cat: r.cat }, `${r.nome}, ${R(r.valor)}, em ${diaMes(d)}`); };
   const hora = (t, d) => marcaExtra({ data: d, t: +t });
+  const ir0 = A.ir;
   Object.assign(A, {
-    agenda() { mesC = mesHoje(); diaC = hoje(); A.ir("agenda"); },
+    /* no PC, todo caminho para o calendário leva ao grande */
+    agenda() { mesC = mesHoje(); diaC = hoje(); ir0("agenda"); }, ir(id) { if (id === "calendario") A.agenda(); else ir0(id); },
     diaGasto() { fNovo({ tipo: "gasto", data: diaC }); }, diaEntrada() { fNovo({ tipo: "receb", data: diaC, caiu: diaC <= hoje() }); },
     moldeHoje(i) { molde(i, diaC); }, horaHoje(t) { hora(t, diaC); }
   });

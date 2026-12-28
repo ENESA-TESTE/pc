@@ -43,15 +43,27 @@
     const x = contaAno(), v = cent(x.entrou - x.saiu);
     return { v, rotulo: `${v < 0 ? "Saiu a mais" : "Sobrou"} em ${anoV}`, resumo: x.entrou || x.saiu ? `Entraram ${R(x.entrou)} e saíram ${R(x.saiu)}` : x.falta ? `Previsto: vão entrar ${R(x.falta)}` : "Nada anotado neste ano", mesCurto: String(anoV), mesAntes: () => { anoV--; desenha(); }, mesDepois: () => { anoV++; desenha(); }, temCorpo: true, corpo: telaAno(x) };
   };
+  A.arrumaVer = () => abreTabela({ tipo: "arrumar", per: "tudo" });
   A.anoVai = k => { const [m, q] = k.split("@"); abreTabela({ per: m, tipo: q === "entrou" ? "entradas" : "gastos", cat: CATEGORIAS.includes(q) ? q : "" }); };
 
   /* ---------- a tabela ---------- */
   const PADRAO = () => ({ q: "", per: mesHoje(), tipo: "tudo", cat: "", ord: "data", desc: true, n: 200 });
   let T = PADRAO(), sel = new Set(), ultimo = null, escrevendo = false;
   const linhas = () => [...D.gastos.map(g => ({ id: g.id, g, data: g.data, nome: g.nome, cat: g.cat, v: -g.valor, foi: true })), ...D.receb.map(r => ({ id: r.id, r, data: r.data, nome: r.nome, cat: "Entrada", v: r.real != null ? r.real : r.prev, foi: r.real != null }))];
+  /** O que vale uma olhada: gasto em Outros, lançamento que parece repetido e recebimento atrasado. */
+  let olhar = new Map(), olharDe = "";
+  function paraArrumar() {
+    const k = JSON.stringify([D.gastos, D.receb, hoje()]);
+    if (k === olharDe) return olhar;
+    olharDe = k; olhar = new Map();
+    const visto = new Set(), de = C.somaDias(hoje(), -60); // o que é mais velho que isso já ficou como está
+    D.gastos.filter(g => g.data >= de).forEach(g => { const c = `${semacento(g.nome)}|${g.valor}|${g.data}`; if (g.valor > 0 && visto.has(c)) olhar.set(g.id, "parece repetido"); else if (g.cat === "Outros" && !g.conta) olhar.set(g.id, "está em Outros"); visto.add(c); });
+    D.receb.forEach(r => { if (r.real == null && r.data < hoje()) olhar.set(r.id, "atrasado"); });
+    return olhar;
+  }
   function filtradas() {
     const q = semacento(T.q.trim()), n = /\d/.test(q) ? q.replace(/^r\$ ?/, "") : null;
-    return linhas().filter(x => (T.per === "tudo" || x.data.startsWith(T.per)) && (T.tipo === "tudo" || (T.tipo === "entradas" ? !!x.r : !!x.g && (T.tipo === "gastos" || (T.tipo === "impulso" ? x.g.imp : x.g.conta)))) && (!T.cat || x.cat === T.cat)
+    return linhas().filter(x => (T.per === "tudo" || x.data.startsWith(T.per)) && (T.tipo === "tudo" || (T.tipo === "arrumar" ? paraArrumar().has(x.id) : T.tipo === "entradas" ? !!x.r : !!x.g && (T.tipo === "gastos" || (T.tipo === "impulso" ? x.g.imp : x.g.conta)))) && (!T.cat || x.cat === T.cat)
       && (!q || semacento(x.nome).includes(q) || semacento(x.cat).includes(q) || (n && fmt(Math.abs(x.v)).startsWith(n))))
       .map((x, i) => [x, i]).sort(([a, i], [b, j]) => { const p = T.ord === "valor" ? Math.abs(a.v) - Math.abs(b.v) : T.ord === "data" ? (a.data < b.data ? -1 : a.data > b.data ? 1 : 0) : semacento(a[T.ord]).localeCompare(semacento(b[T.ord])); return (T.desc ? -p : p) || (T.desc ? j - i : i - j); }).map(x => x[0]);
   }
@@ -65,10 +77,10 @@
     const m = [...new Set([mesHoje(), T.per.length === 7 ? T.per : mesHoje(), ...linhas().map(x => x.data.slice(0, 7))])].sort().reverse(), a = [...new Set(m.map(x => x.slice(0, 4)))];
     return [["tudo", "Todos os meses"], ...a.map(x => [x, x + " inteiro"]), ...m.map(x => [x, Maiusc(nomeMes(x))])];
   }
-  const TIPOS_T = [["tudo", "Gastos e entradas"], ["gastos", "Só gastos"], ["entradas", "Só entradas"], ["impulso", "Por impulso"], ["contas", "Contas fixas"]];
+  const TIPOS_T = [["tudo", "Gastos e entradas"], ["gastos", "Só gastos"], ["entradas", "Só entradas"], ["impulso", "Por impulso"], ["contas", "Contas fixas"], ["arrumar", "Para arrumar"]];
   const data2 = d => `${d.slice(8)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
   function linhaT(x) {
-    const on = sel.has(x.id), et = x.g ? [x.g.conta ? "conta fixa" : "", x.g.mov ? "do banco" : "", x.g.imp ? "por impulso" : ""].filter(Boolean).join(", ") : x.foi ? "" : x.data < hoje() ? "atrasado" : "previsto";
+    const on = sel.has(x.id), et = T.tipo === "arrumar" ? paraArrumar().get(x.id) || "" : x.g ? [x.g.conta ? "conta fixa" : "", x.g.mov ? "do banco" : "", x.g.imp ? "por impulso" : ""].filter(Boolean).join(", ") : x.foi ? "" : x.data < hoje() ? "atrasado" : "previsto";
     return `<tr data-id="${esc(x.id)}" class="${on ? "sel" : ""} ${x.foi ? "" : "previsto"}"><td class="ck"><input type="checkbox" ${on ? "checked" : ""} aria-label="Escolher ${esc(x.nome)}"></td>
       <td data-c="data" tabindex="0">${data2(x.data)}</td><td data-c="nome" tabindex="0"><b>${esc(x.nome)}</b>${et ? `<small>${et}</small>` : ""}</td>
       <td class="cat">${x.g ? `<label>${icCat(x.cat)}<select aria-label="Categoria de ${esc(x.nome)}">${opcoes(CATEGORIAS.map(c => [c, c]), x.cat)}</select></label>` : "Entrada"}</td>
@@ -83,15 +95,16 @@
     if (tudo || !casa.firstChild) {
       casa.innerHTML = `<div class="ferr"><label class="busca">${ico("lupa")}<input type="search" id="tq" value="${esc(T.q)}" placeholder="Procurar nome, categoria ou valor" aria-label="Procurar"></label>
         <select data-t="per" aria-label="Período">${opcoes(periodos(), T.per)}</select><select data-t="tipo" aria-label="Tipo">${opcoes(TIPOS_T, T.tipo)}</select><select data-t="cat" aria-label="Categoria">${opcoes([["", "Todas as categorias"], ...CATEGORIAS.map(c => [c, c])], T.cat)}</select>
-        <button type="button" class="bot leve peq" data-a="copiaTabela">${ico("copia")}Copiar para o Excel</button><button type="button" class="bot leve peq" data-a="trazer">${ico("abrir")}Trazer do banco</button><button type="button" class="bot leve peq" data-a="planilha">${ico("tabela")}Planilha completa</button></div><div class="acoes"></div><table class="lista"><thead></thead><tbody></tbody></table><div class="mais"></div>`;
+        <button type="button" class="bot leve peq" data-a="arrumaT" id="arrT" hidden></button><button type="button" class="bot leve peq" data-a="copiaTabela">${ico("copia")}Copiar para o Excel</button><button type="button" class="bot leve peq" data-a="trazer">${ico("abrir")}Trazer do banco</button><button type="button" class="bot leve peq" data-a="planilha">${ico("tabela")}Planilha completa</button></div><div class="acoes"></div><table class="lista"><thead></thead><tbody></tbody></table><div class="mais"></div>`;
     }
     const l = filtradas(), ids = new Set(l.map(x => x.id));
     [...sel].forEach(i => { if (!ids.has(i)) sel.delete(i); });
+    const na = paraArrumar().size, ba = $("#arrT"); ba.hidden = !na && T.tipo !== "arrumar"; ba.setAttribute("aria-pressed", T.tipo === "arrumar"); ba.innerHTML = T.tipo === "arrumar" ? `${ico("x")}Sair do arrumar` : `${ico("info")}${na} para arrumar`;
     const s = l.filter(x => sel.has(x.id)), gs = s.filter(x => x.g), cab = (c, t, cls = "") => `<th scope="col" class="${cls}" aria-sort="${T.ord === c ? (T.desc ? "descending" : "ascending") : "none"}"><button type="button" data-o="${c}">${t}<i aria-hidden="true">${T.ord === c ? (T.desc ? "↓" : "↑") : ""}</i></button></th>`;
     $("thead", casa).innerHTML = `<tr><th class="ck"><input type="checkbox" id="ttodos" aria-label="Escolher todos" ${l.length && s.length === l.length ? "checked" : ""}></th>${cab("data", "Data")}${cab("nome", "O que foi")}${cab("cat", "Categoria")}${cab("valor", "Valor", "val")}<th></th></tr>`;
     $("#ttodos").indeterminate = s.length > 0 && s.length < l.length;
     $("tbody", casa).innerHTML = l.slice(0, T.n).map(linhaT).join("");
-    $(".mais", casa).innerHTML = !l.length ? `<div class="vazio"><b>Nada com esse filtro</b><p>Mude o período ou a busca.</p><button type="button" class="bot leve peq" data-a="limpaTabela">Limpar os filtros</button></div>` : l.length > T.n ? `<button type="button" class="bot leve larg" data-a="maisTabela">Mostrar mais ${Math.min(200, l.length - T.n)}</button>` : "";
+    $(".mais", casa).innerHTML = !l.length ? `<div class="vazio"><b>${T.tipo === "arrumar" ? "Tudo arrumado" : "Nada com esse filtro"}</b><p>${T.tipo === "arrumar" ? "Nenhum gasto em Outros, repetido ou atrasado nos últimos 60 dias." : "Mude o período ou a busca."}</p><button type="button" class="bot leve peq" data-a="limpaTabela">Limpar os filtros</button></div>` : l.length > T.n ? `<button type="button" class="bot leve larg" data-a="maisTabela">Mostrar mais ${Math.min(200, l.length - T.n)}</button>` : "";
     const a = $(".acoes", casa);
     a.classList.toggle("on", s.length > 0);
     a.innerHTML = s.length ? `<b>${plural(s.length, "escolhido", "escolhidos")}, ${R(cent(soma(s, x => x.v)))}</b>${gs.length ? `<select id="tcat" aria-label="Mudar a categoria"><option value="">Mudar categoria</option>${opcoes(CATEGORIAS.map(c => [c, c]))}</select><button type="button" class="bot leve peq" data-a="impTabela">${gs.every(x => x.g.imp || x.g.conta) && gs.some(x => x.g.imp) ? "Tirar o por impulso" : "Por impulso"}</button>` : ""}<button type="button" class="bot perigo peq" data-a="tiraTabela">${ico("lixo")}Excluir</button><button type="button" class="link" data-a="soltaTabela">Cancelar</button>` : "";
@@ -100,6 +113,7 @@
   function abreTabela(x) { T = { ...PADRAO(), ...x }; sel.clear(); A.ir("tabela"); monta(true); }
   Object.assign(A, {
     verTabela() { abreTabela({ per: tela === "dinheiro" ? mesG : mesHoje(), tipo: tela === "dinheiro" ? "gastos" : "tudo" }); },
+    arrumaT() { T = { ...PADRAO(), ...(T.tipo === "arrumar" ? {} : { tipo: "arrumar", per: "tudo" }) }; refaz(); monta(true); },
     maisTabela() { T.n += 200; monta(); }, limpaTabela() { T = { ...PADRAO(), per: "tudo" }; refaz(); monta(true); }, soltaTabela() { sel.clear(); monta(); },
     impTabela() { const l = D.gastos.filter(g => sel.has(g.id) && !g.conta), tira = l.every(g => g.imp), n = l.length; if (!n) return avisa("Conta fixa já é planejada"); muda(() => l.forEach(g => { if (tira) delete g.imp; else g.imp = true; }), tira ? `${plural(n, "gasto", "gastos")} sem a marca` : `${plural(n, "gasto marcado", "gastos marcados")} por impulso`); },
     tiraTabela() {
@@ -194,7 +208,7 @@
   };
 
   /* ---------- as teclas ---------- */
-  const TELAS_N = ["inicio", "dinheiro", "metas", "salario", "agenda", "graficos", "limites", "mes", "ano"];
+  const TELAS_N = ["inicio", "dinheiro", "metas", "salario", "agenda", "graficos", "limites", "tabela", "contas"];
   const TECLAS = [["N", "Anotar um gasto"], ["R", "Anotar um recebimento"], ["/", "Procurar, perguntar ou anotar"], ["1 a 9", "Abrir as telas do menu, na ordem"], ["T", "Abrir a tabela"], ["Ctrl + Z", "Desfazer. Ctrl + Y refaz"], ["← →", "Mês ou ano anterior e próximo"], ["E", "Esconder ou mostrar os valores"], ["Esc", "Fechar a janela ou voltar"], ["?", "Ver esta lista"]];
   A.teclas = () => folha({ titulo: "Teclas de atalho", ok: "Entendi", corpo: `<div class="teclado">${TECLAS.map(([k, t]) => `<div class="lin"><span>${t}</span><kbd>${k}</kbd></div>`).join("")}</div><p class="nota">Na Tabela, clique em um valor, nome ou data para mudar ali mesmo. Enter guarda, Esc desiste e Tab vai para o próximo. Com Shift, você escolhe várias linhas de uma vez.</p>`, acao: () => {} });
   document.addEventListener("keydown", e => {
@@ -208,7 +222,7 @@
     else if (k === "r") f = A.novoReceb;
     else if (k === "e") f = A.olho;
     else if (k === "?") f = A.teclas;
-    else if (/^[1-9]$/.test(k)) f = () => { const t = TELAS_N[k - 1]; if (t === "agenda") A.agenda(); else A.ir(t); };
+    else if (/^[1-9]$/.test(k)) f = () => { const t = TELAS_N[k - 1]; if (t === "agenda") A.agenda(); else if (t === "tabela") A.verTabela(); else A.ir(t); };
     else if ((k === "ArrowLeft" || k === "ArrowRight") && !e.target.closest(".graf, [role=group], [role=slider]")) { const b = $$("#app header ~ * button, #app button").find(x => (k === "ArrowLeft" ? /^(Mês|Ano) anterior$/ : /^Próximo (mês|ano)$/).test(x.getAttribute("aria-label") || "") && x.offsetParent); f = b && (() => b.click()); }
     if (f) { e.preventDefault(); f(); }
   });
@@ -217,6 +231,7 @@
     ["abrir", "Extrato por arquivo", "Baixe o extrato em OFX ou CSV no site do banco e solte aqui em cima da página. Você confere antes de anotar.", "trazer", ""],
     ["lupa", "Tabela", "Todos os gastos e entradas em uma lista só. Clique em um valor, nome ou data para mudar ali mesmo. Escolha várias linhas para trocar a categoria, marcar por impulso ou excluir de uma vez.", "verTabela", ""],
     ["calendario", "O ano", "O que entrou, o que saiu em cada categoria e o que sobrou, mês a mês. Clique em um valor para ver o que tem dentro.", "ir", "ano"],
+    ["info", "Para arrumar", "Na Tabela, o app junta os gastos dos últimos 60 dias que ficaram em Outros, os que parecem repetidos e o que está atrasado, para você acertar de uma vez.", "arrumaVer", ""],
     ["recibo", "Resumo em PDF", "No Resumo do mês, clique em Imprimir ou salvar em PDF.", "ir", "mes"], ["conversa", "Teclas de atalho", "N anota um gasto, a barra abre a busca e os números trocam de tela. A lista toda está no teclado pequeno, embaixo do menu.", "teclas", ""]);
   casca.forceUpdate();
 })();
