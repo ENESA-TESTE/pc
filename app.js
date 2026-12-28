@@ -1749,6 +1749,9 @@ const GUIA = [
     ["pessoas", "Quem me deve", "Emprestou dinheiro? Anote para quem e o dia de pagar. O app lembra você e já tem a mensagem pronta para mandar.", "ir", "deve"],
     ["recibo", "Contas fixas", "Internet, celular, aluguel e parcelas. O app avisa no vencimento, e você marca quando pagar.", "novaConta"],
     ["semana", "Resumo da semana", "Todo domingo, o app avisa quanto você gastou, quanto guardou e quanto falta para a sua data. Aqui, toque em um dia para ver os gastos dele.", "semana"],
+    ["broto", "Simular o futuro", "Arraste os controles: gastar menos, trabalhar mais domingos, uma renda a mais ou uma compra. O app mostra quanto você teria em um ano e o que muda nas metas.", "ir", "futuro"],
+    ["resumo", "Gráficos", "Toque em uma categoria, em um dia da semana ou em um lugar, e os outros gráficos mudam junto. Embaixo, veja quanto sobra se gastar menos.", "ir", "graficos"],
+    ["limite", "Limites por categoria", "Um controle para cada uma, com a sua média marcada. Arraste para mudar.", "ir", "limites"],
     ["resumo", "Resumo do mês", "O que entrou, saiu, sobrou e o que mais pesou. Mostra também quanto os gastos pequenos e os por impulso somaram. Todo dia 1º, o app avisa que o mês fechou.", "ir", "mes"],
     ["sobe", "Daqui para frente", "No Painel, passe o dedo no gráfico e veja quanto fica livre em cada dia. Embaixo, o que cai, o que vence e o que guardar.", "ir", "inicio"],
     ["tabela", "Planilha do Excel", "Sai com uma aba para cada assunto. O resumo por mês já vem calculado.", "planilha"]]],
@@ -2009,11 +2012,14 @@ const NOVIDADES = [ // versão das novidades, ícone, nome e explicação
   [13, "resumo", "Os pequenos, somados", "No Resumo do mês, veja quanto deram os gastos de até R$ 30. Ou pergunte: para onde foi meu dinheiro?"],
   [13, "conversa", "Direto para o Claude", "Pedir ao Claude abre o app dele com um resumo dos seus números já escrito. O que este app não souber responder, você manda junto."],
   [14, "pessoas", "Também no PC", "Entre na sua conta em Ajustes. O que você anota no celular aparece no PC, e o contrário também. Sem internet, funciona igual."],
-  [14, "sacola", "Foi por impulso?", "Depois de anotar um gasto, toque em Foi por impulso se ele não estava planejado. O Resumo do mês mostra quanto eles somaram."]
+  [14, "sacola", "Foi por impulso?", "Depois de anotar um gasto, toque em Foi por impulso se ele não estava planejado. O Resumo do mês mostra quanto eles somaram."],
+  [15, "broto", "Simular o futuro", "Arraste os controles e veja na hora quanto você teria em um ano, e quando cada meta ficaria pronta. Fica nos quadradinhos, lá em cima."],
+  [15, "resumo", "Gráficos", "Toque em uma categoria, em um dia da semana ou em um lugar, e os outros gráficos mudam junto."],
+  [15, "limite", "Limites por categoria", "Um controle para cada uma, com a sua média marcada. Arraste para mudar."]
 ].filter(n => (n[1] !== "nuvem" || (nat && nat.nuvem)) && (n[0] !== 14 || temConta())); // só onde o celular sabe fazer
 function fNovidades() {
   const viu = D.ui.viu;
-  D.ui.viu = 14;
+  D.ui.viu = 15;
   salvar();
   const acha1 = t => NOVIDADES.find(n => n[2] === t), l = viu >= 2 ? NOVIDADES.filter(n => n[0] > viu) : [acha1("Painel novo"), acha1("Pergunte ao app"), [0, "ponto", "Calendário de horas", "Em Horas, toque nos dias que fez a 100% ou 70%. O app soma as horas e diz em que data elas caem."], acha1("Posso comprar?"), acha1("Plano das metas"), acha1("Conferir o holerite"),
     [0, "olho", "Esconder os valores", "Toque no olho lá em cima quando tiver gente por perto."], [0, "cadeado", "Senha e modo escuro", "Ligue em Ajustes, que fica nos quadradinhos lá em cima."]];
@@ -2674,7 +2680,7 @@ desenha(true);
 agendar();
 contaComeca(perdeu || zerado);
 if (perdeu) avisa("Não consegui ler os dados antigos. Guardei uma cópia deles no celular.");
-if (D.ui.viu < 14) { if (PC && D.ui.viu < 3) { D.ui.viu = 14; guardaAqui(); } else fNovidades(); }
+if (D.ui.viu < 15) { if (PC && D.ui.viu < 3) { D.ui.viu = 15; guardaAqui(); } else fNovidades(); }
 autoLancar();
 atender();
 continuaInstalando();

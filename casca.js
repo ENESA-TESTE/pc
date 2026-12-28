@@ -3,7 +3,7 @@
    Este arquivo faz no navegador o que MainActivity.java faz lá: guarda os dados, lê o banco, fala, tranca e salva arquivos.
    O que usa a internet: a leitura do banco (Pluggy), as taxas (Banco Central) e, no PC, a conta (pc/conta-web.js). */
 (() => {
-  const VERSAO = "7.0", PLUGGY = "https://api.pluggy.ai", BC = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.";
+  const VERSAO = "7.1", PLUGGY = "https://api.pluggy.ai", BC = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.";
   const PC = document.documentElement.classList.contains("pc"), MARCA = PC ? "mdpc." : "md."; // cada um guarda no seu lugar
   const el = (s, r = document) => r.querySelector(s);
   const instalado = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
@@ -268,7 +268,7 @@
     else if (travado() && !trocouAgora) await destranca();
     vigia();
     acompanhaTeclado();
-    for (const f of ["contas", "motor", "arte", "modelo", "telas", "conta", "app"]) await carrega(f + ".js");
-    if (PC) { for (const f of ["mesa", "agenda", "graficos", "rapido"]) await carrega(f + ".js"); Entrada.atalhos(); }
+    for (const f of ["contas", "motor", "arte", "modelo", "telas", "conta", "app", "graficos"]) await carrega(f + ".js");
+    if (PC) { for (const f of ["mesa", "agenda", "rapido"]) await carrega(f + ".js"); Entrada.atalhos(); }
   })().catch(() => { document.body.insertAdjacentHTML("beforeend", '<p class="caixa" style="margin:80px 20px">Não deu para abrir. Feche o app e abra de novo, com internet.</p>'); });
 })();

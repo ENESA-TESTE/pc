@@ -214,8 +214,6 @@
   });
   const guia = GUIA.find(x => x[0] === "Neste computador");
   if (guia) guia[1].push(["calendario", "Calendário grande", "O mês inteiro, com o que entra e o que sai em cada dia. Arraste para mudar a data, ou arraste um gasto de sempre para dentro de um dia.", "agenda", ""],
-    ["resumo", "Gráficos", "Clique em uma categoria, em um dia da semana ou em um nome, e os outros gráficos mudam junto. Embaixo, veja quanto sobra se gastar menos.", "ir", "graficos"],
-    ["limite", "Limites", "Um controle para cada categoria, com a sua média marcada. Arraste para mudar.", "ir", "limites"],
     ["abrir", "Extrato por arquivo", "Baixe o extrato em OFX ou CSV no site do banco e solte aqui em cima da página. Você confere antes de anotar.", "trazer", ""],
     ["lupa", "Tabela", "Todos os gastos e entradas em uma lista só. Clique em um valor, nome ou data para mudar ali mesmo. Escolha várias linhas para trocar a categoria, marcar por impulso ou excluir de uma vez.", "verTabela", ""],
     ["calendario", "O ano", "O que entrou, o que saiu em cada categoria e o que sobrou, mês a mês. Clique em um valor para ver o que tem dentro.", "ir", "ano"],

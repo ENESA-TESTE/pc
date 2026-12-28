@@ -196,7 +196,7 @@ const Entrada = (() => {
   }
   /** Os atalhos da esquerda, para as telas que no celular ficam nos quadradinhos. */
   function atalhos() {
-    const l = [["calendario", "Calendário", "agenda", "agenda"], ["sobe", "Gráficos", "ir", "graficos"], ["limite", "Limites", "ir", "limites"], ["resumo", "Resumo do mês", "ir", "mes"], ["semana", "O ano", "ir", "ano"], ["tabela", "Tabela", "verTabela", "tabela"], ["recibo", "Contas fixas", "ir", "contas"], ["contagem", "Datas e folga", "ir", "datas"], ["pessoas", "Quem me deve", "ir", "deve"], ["ajustes", "Ajustes", "ir", "ajustes"]];
+    const l = [["calendario", "Calendário", "agenda", "agenda"], ["sobe", "Gráficos", "ir", "graficos"], ["limite", "Limites", "ir", "limites"], ["broto", "Simular o futuro", "ir", "futuro"], ["resumo", "Resumo do mês", "ir", "mes"], ["semana", "O ano", "ir", "ano"], ["tabela", "Tabela", "verTabela", "tabela"], ["recibo", "Contas fixas", "ir", "contas"], ["contagem", "Datas e folga", "ir", "datas"], ["pessoas", "Quem me deve", "ir", "deve"], ["ajustes", "Ajustes", "ir", "ajustes"]];
     const x = document.createElement("div");
     x.id = "atalhos";
     x.innerHTML = l.map(([i, n, a, id]) => `<button type="button" data-a="${a}" data-id="${id}" title="${n}">${ico(i)}<span>${n}</span></button>`).join("") + `<div class="peM"><button type="button" class="conta" data-a="conta">${ico("nuvem")}<span></span></button></div>`;
