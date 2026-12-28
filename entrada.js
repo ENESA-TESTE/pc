@@ -196,12 +196,12 @@ const Entrada = (() => {
   }
   /** Os atalhos da esquerda, para as telas que no celular ficam nos quadradinhos. */
   function atalhos() {
-    const l = [["resumo", "Resumo do mês", "ir", "mes"], ["recibo", "Contas fixas", "ir", "contas"], ["contagem", "Datas e folga", "ir", "datas"], ["pessoas", "Quem me deve", "ir", "deve"], ["tabela", "Planilha do Excel", "planilha", ""], ["ajustes", "Ajustes", "ir", "ajustes"]];
+    const l = [["resumo", "Resumo do mês", "ir", "mes"], ["calendario", "O ano", "ir", "ano"], ["lupa", "Tabela", "verTabela", "tabela"], ["recibo", "Contas fixas", "ir", "contas"], ["contagem", "Datas e folga", "ir", "datas"], ["pessoas", "Quem me deve", "ir", "deve"], ["tabela", "Planilha do Excel", "planilha", ""], ["ajustes", "Ajustes", "ir", "ajustes"]];
     const x = document.createElement("div");
     x.id = "atalhos";
-    x.innerHTML = l.map(([i, n, a, id]) => `<button type="button" data-a="${a}" data-id="${id}">${ico(i)}<span>${n}</span></button>`).join("") + `<button type="button" class="conta" data-a="conta">${ico("nuvem")}<span></span></button>`;
+    x.innerHTML = l.map(([i, n, a, id]) => `<button type="button" data-a="${a}" data-id="${id}">${ico(i)}<span>${n}</span></button>`).join("") + `<button type="button" data-a="teclas">${ico("conversa")}<span>Teclas de atalho</span></button><button type="button" class="conta" data-a="conta">${ico("nuvem")}<span></span></button>`;
     document.body.append(x);
-    const olha = () => { x.querySelectorAll('[data-a="ir"]').forEach(b => b.classList.toggle("aqui", b.dataset.id === tela1())); document.body.classList.toggle("no-atalho", !!x.querySelector(".aqui")); const s = x.querySelector(".conta span"), t = S.falhou === "rede" ? "Sem internet" : S.falhou && S.falhou !== "espera" ? "Veja a sua conta" : "Dados em dia"; if (s.textContent !== t) s.textContent = t; if (s.parentNode.title !== contaDiz()) s.parentNode.title = contaDiz(); };
+    const olha = () => { x.querySelectorAll('[data-a="ir"], [data-a="verTabela"]').forEach(b => b.classList.toggle("aqui", b.dataset.id === tela1())); document.body.classList.toggle("no-atalho", !!x.querySelector(".aqui")); const s = x.querySelector(".conta span"), t = S.falhou === "rede" ? "Sem internet" : S.falhou && S.falhou !== "espera" ? "Veja a sua conta" : "Dados em dia"; if (s.textContent !== t) s.textContent = t; if (s.parentNode.title !== contaDiz()) s.parentNode.title = contaDiz(); };
     new MutationObserver(olha).observe(document.getElementById("app"), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-current"] });
     setInterval(olha, 1000);
     // no computador, ninguém toca: clica

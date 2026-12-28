@@ -269,6 +269,6 @@
     vigia();
     acompanhaTeclado();
     for (const f of ["contas", "motor", "arte", "modelo", "telas", "conta", "app"]) await carrega(f + ".js");
-    if (PC) Entrada.atalhos();
+    if (PC) { await carrega("mesa.js"); Entrada.atalhos(); }
   })().catch(() => { document.body.insertAdjacentHTML("beforeend", '<p class="caixa" style="margin:80px 20px">Não deu para abrir. Feche o app e abra de novo, com internet.</p>'); });
 })();
