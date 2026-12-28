@@ -4,7 +4,7 @@
 const C = window.Contas;
 const nat = window.Android || null;
 /** No iPhone e no PC, quem faz o papel do Android é iphone/casca.js. Lá não há notificação, widget nem cópia automática. No PC, IPHONE também é verdade. */
-const PC = !!(nat && nat.pc), IPHONE = !!(nat && nat.iphone), SOIP = IPHONE && !PC, podeOuvir = !!(nat && nat.ouvir) || IPHONE;
+const PC = !!(nat && nat.pc), IPHONE = !!(nat && nat.iphone), SOIP = IPHONE && !PC, podeOuvir = !!(nat && nat.ouvir) || SOIP;
 const { cent, soma, fmt, fmtHoras, valor, iso, dataDe, diasEntre, somaMes, nomeMes, CATEGORIAS, DIAS, MESES } = C;
 
 /* ---------- ajuda ---------- */

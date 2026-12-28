@@ -196,12 +196,13 @@ const Entrada = (() => {
   }
   /** Os atalhos da esquerda, para as telas que no celular ficam nos quadradinhos. */
   function atalhos() {
-    const l = [["resumo", "Resumo do mês", "ir", "mes"], ["calendario", "O ano", "ir", "ano"], ["lupa", "Tabela", "verTabela", "tabela"], ["recibo", "Contas fixas", "ir", "contas"], ["contagem", "Datas e folga", "ir", "datas"], ["pessoas", "Quem me deve", "ir", "deve"], ["tabela", "Planilha do Excel", "planilha", ""], ["ajustes", "Ajustes", "ir", "ajustes"]];
+    const l = [["calendario", "Calendário", "agenda", "agenda"], ["sobe", "Gráficos", "ir", "graficos"], ["limite", "Limites", "ir", "limites"], ["resumo", "Resumo do mês", "ir", "mes"], ["semana", "O ano", "ir", "ano"], ["tabela", "Tabela", "verTabela", "tabela"], ["recibo", "Contas fixas", "ir", "contas"], ["contagem", "Datas e folga", "ir", "datas"], ["pessoas", "Quem me deve", "ir", "deve"], ["ajustes", "Ajustes", "ir", "ajustes"]];
     const x = document.createElement("div");
     x.id = "atalhos";
-    x.innerHTML = l.map(([i, n, a, id]) => `<button type="button" data-a="${a}" data-id="${id}">${ico(i)}<span>${n}</span></button>`).join("") + `<button type="button" data-a="teclas">${ico("conversa")}<span>Teclas de atalho</span></button><button type="button" class="conta" data-a="conta">${ico("nuvem")}<span></span></button>`;
+    x.innerHTML = l.map(([i, n, a, id]) => `<button type="button" data-a="${a}" data-id="${id}" title="${n}">${ico(i)}<span>${n}</span></button>`).join("") + `<div class="peM"><button type="button" class="conta" data-a="conta">${ico("nuvem")}<span></span></button></div>`;
+    x.querySelector(".peM").prepend(Mesa.barraT);
     document.body.append(x);
-    const olha = () => { x.querySelectorAll('[data-a="ir"], [data-a="verTabela"]').forEach(b => b.classList.toggle("aqui", b.dataset.id === tela1())); document.body.classList.toggle("no-atalho", !!x.querySelector(".aqui")); const s = x.querySelector(".conta span"), t = S.falhou === "rede" ? "Sem internet" : S.falhou && S.falhou !== "espera" ? "Veja a sua conta" : "Dados em dia"; if (s.textContent !== t) s.textContent = t; if (s.parentNode.title !== contaDiz()) s.parentNode.title = contaDiz(); };
+    const olha = () => { x.querySelectorAll('[data-id]').forEach(b => b.classList.toggle("aqui", b.dataset.id === tela1())); document.body.classList.toggle("no-atalho", !!x.querySelector(".aqui")); const s = x.querySelector(".conta span"), t = S.falhou === "rede" ? "Sem internet" : S.falhou && S.falhou !== "espera" ? "Veja a sua conta" : "Dados em dia"; if (s.textContent !== t) s.textContent = t; if (s.parentNode.title !== contaDiz()) s.parentNode.title = contaDiz(); };
     new MutationObserver(olha).observe(document.getElementById("app"), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-current"] });
     setInterval(olha, 1000);
     // no computador, ninguém toca: clica
@@ -237,7 +238,7 @@ const Entrada = (() => {
     contaLer: (n, v) => responde(n, ContaWeb.ler(v)), contaGuardar: (n, v, t) => responde(n, ContaWeb.guardar(v, t)),
     entrarConta: (n, m, s) => responde(n, ContaWeb.entrar(m, s)), criarConta: (n, m, s) => responde(n, ContaWeb.criar(m, s)), esqueciSenha: (n, m) => responde(n, ContaWeb.esqueci(m)),
     async sairConta() { await ContaWeb.sair(); await ap.zera(); location.reload(); },
-    ...(window.webkitSpeechRecognition ? { ouvir } : {})
+    ...(window.webkitSpeechRecognition && !window.MeuDinheiroExe ? { ouvir } : {}) // dentro do programa do Windows, o reconhecimento de voz do Chrome não existe
   });
   return { comeca, atalhos, comWindows, destranca, esqueceu, mudaTrava, ponte };
 })();

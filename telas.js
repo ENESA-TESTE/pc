@@ -5,7 +5,7 @@ const ANTES = 10, MARGEM = 60, TOPOG = 40, PISOG = 214, DIASG = 184;
 const vibra = n => { if (nat) toque(); else if (navigator.vibrate) { try { navigator.vibrate(n || 6); } catch (e) { /* sem vibração */ } } };
 const dn = d => diasEntre(hoje(), d), dd = n => C.somaDias(hoje(), n), css = d => `path("${d}")`;
 /** Largura do desenho. No PC, com a janela larga, o alto da tela vai até 1180 pontos, ao lado do menu (pc/pc.css). */
-const largura = () => { const w = document.documentElement.clientWidth || innerWidth; return window.Android && window.Android.pc && w >= 900 ? Math.min(1180, w - 224 - 64) : Math.min(480, w); };
+const largura = () => { const w = document.documentElement.clientWidth || innerWidth; return window.Android && window.Android.pc && w >= 900 ? Math.min(1180, w - (document.documentElement.classList.contains("fino") ? 72 : 224) - 64) : Math.min(480, w); };
 /* Com a letra do celular grande, o Android aumenta todo texto do app, e só o texto. O número do alto já é grande e gira
    em casas de altura certa: --un desfaz o aumento. Nos gráficos e nos botões estreitos, --ap deixa crescer só um pouco. */
 let aumento = 1;

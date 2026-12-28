@@ -264,11 +264,11 @@
     document.documentElement.classList.add("iphone");
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     await acharDados();
-    if (PC) await Entrada.comeca({ trocouAgora, pedir, local, reserva, fecha, abre, travado, semTrava, criaNumeros, comNumeros, zeraDados: async () => { dados = null; local.por("dados", null); ContaWeb.guardarBase(""); await reserva.por("dados", null); }, zera: async () => { clearTimeout(naFila); dados = null; ["dados", "trava", "banco", "email", "nuncaTrava"].forEach(k => local.por(k, null)); await Promise.all(["dados", "chaves", "sessao", "base", "antigo"].map(k => reserva.por(k, null))); } });
+    if (PC) await Entrada.comeca({ trocouAgora, pedir, local, reserva, fecha, abre, travado, semTrava, criaNumeros, comNumeros, zeraDados: async () => { dados = null; local.por("dados", null); ContaWeb.guardarBase(""); await reserva.por("dados", null); }, zera: async () => { clearTimeout(naFila); dados = null; ["dados", "trava", "banco", "email", "nuncaTrava", "painel", "fino"].forEach(k => local.por(k, null)); await Promise.all(["dados", "chaves", "sessao", "base", "antigo"].map(k => reserva.por(k, null))); } });
     else if (travado() && !trocouAgora) await destranca();
     vigia();
     acompanhaTeclado();
     for (const f of ["contas", "motor", "arte", "modelo", "telas", "conta", "app"]) await carrega(f + ".js");
-    if (PC) { await carrega("mesa.js"); Entrada.atalhos(); }
+    if (PC) { for (const f of ["mesa", "agenda", "graficos", "rapido"]) await carrega(f + ".js"); Entrada.atalhos(); }
   })().catch(() => { document.body.insertAdjacentHTML("beforeend", '<p class="caixa" style="margin:80px 20px">Não deu para abrir. Feche o app e abra de novo, com internet.</p>'); });
 })();

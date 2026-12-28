@@ -83,7 +83,7 @@
     if (tudo || !casa.firstChild) {
       casa.innerHTML = `<div class="ferr"><label class="busca">${ico("lupa")}<input type="search" id="tq" value="${esc(T.q)}" placeholder="Procurar nome, categoria ou valor" aria-label="Procurar"></label>
         <select data-t="per" aria-label="Período">${opcoes(periodos(), T.per)}</select><select data-t="tipo" aria-label="Tipo">${opcoes(TIPOS_T, T.tipo)}</select><select data-t="cat" aria-label="Categoria">${opcoes([["", "Todas as categorias"], ...CATEGORIAS.map(c => [c, c])], T.cat)}</select>
-        <button type="button" class="bot leve peq" data-a="copiaTabela">${ico("copia")}Copiar para o Excel</button></div><div class="acoes"></div><table class="lista"><thead></thead><tbody></tbody></table><div class="mais"></div>`;
+        <button type="button" class="bot leve peq" data-a="copiaTabela">${ico("copia")}Copiar para o Excel</button><button type="button" class="bot leve peq" data-a="trazer">${ico("abrir")}Trazer do banco</button><button type="button" class="bot leve peq" data-a="planilha">${ico("tabela")}Planilha completa</button></div><div class="acoes"></div><table class="lista"><thead></thead><tbody></tbody></table><div class="mais"></div>`;
     }
     const l = filtradas(), ids = new Set(l.map(x => x.id));
     [...sel].forEach(i => { if (!ids.has(i)) sel.delete(i); });
@@ -112,6 +112,7 @@
       navigator.clipboard.writeText(t).then(() => avisa(`${plural(l.length, "linha copiada", "linhas copiadas")}. Cole no Excel com Ctrl + V.`), () => avisa("O Chrome não deixou copiar"));
     }
   });
+  window.Mesa = { abreTabela, num0, data2, semacento };
   const ehT = e => e.target.closest && e.target.closest("#mesaT");
   document.addEventListener("input", e => { if (e.target.id === "tq") { T.q = e.target.value; T.n = 200; refaz(); } });
   document.addEventListener("change", e => {
@@ -120,7 +121,8 @@
     if (el.dataset.t) { T[el.dataset.t] = el.value; T.n = 200; refaz(); }
     else if (el.id === "ttodos") { const l = filtradas(); sel = new Set(el.checked ? l.map(x => x.id) : []); monta(); }
     else if (el.id === "tcat") { const c = el.value, l = D.gastos.filter(g => sel.has(g.id)); if (c) muda(() => l.forEach(g => { g.cat = c; }), `${plural(l.length, "gasto", "gastos")} em ${c}`); }
-    else if (tr && el.matches("select")) { const g = acha(D.gastos, tr.dataset.id); if (g) muda(() => { g.cat = el.value; }, `${g.nome} em ${el.value}`); }
+    else if (tr && el.matches("select")) { const g = acha(D.gastos, tr.dataset.id); const c = el.value, k = g && semacento(g.nome), outros = g ? D.gastos.filter(y => y !== g && y.cat !== c && semacento(y.nome) === k).map(y => y.id) : [];
+      if (g) muda(() => { g.cat = c; }, `${g.nome} em ${c}`, outros.length ? [[`Mudar os outros ${outros.length}`, () => muda(() => D.gastos.forEach(y => { if (outros.includes(y.id)) y.cat = c; }), `${plural(outros.length + 1, "gasto", "gastos")} de ${g.nome} em ${c}`)]] : []); }
   });
   document.addEventListener("click", e => {
     if (!ehT(e)) return;
@@ -192,27 +194,31 @@
   };
 
   /* ---------- as teclas ---------- */
-  const TELAS_N = ["inicio", "dinheiro", "metas", "salario", "mes", "ano", "tabela", "contas", "datas"];
-  const TECLAS = [["N", "Anotar um gasto"], ["R", "Anotar um recebimento"], ["/", "Perguntar ou anotar escrevendo"], ["1 a 9", "Abrir as telas do menu, na ordem"], ["← →", "Mês ou ano anterior e próximo"], ["E", "Esconder ou mostrar os valores"], ["Esc", "Fechar a janela ou voltar"], ["?", "Ver esta lista"]];
+  const TELAS_N = ["inicio", "dinheiro", "metas", "salario", "agenda", "graficos", "limites", "mes", "ano"];
+  const TECLAS = [["N", "Anotar um gasto"], ["R", "Anotar um recebimento"], ["/", "Procurar, perguntar ou anotar"], ["1 a 9", "Abrir as telas do menu, na ordem"], ["T", "Abrir a tabela"], ["Ctrl + Z", "Desfazer. Ctrl + Y refaz"], ["← →", "Mês ou ano anterior e próximo"], ["E", "Esconder ou mostrar os valores"], ["Esc", "Fechar a janela ou voltar"], ["?", "Ver esta lista"]];
   A.teclas = () => folha({ titulo: "Teclas de atalho", ok: "Entendi", corpo: `<div class="teclado">${TECLAS.map(([k, t]) => `<div class="lin"><span>${t}</span><kbd>${k}</kbd></div>`).join("")}</div><p class="nota">Na Tabela, clique em um valor, nome ou data para mudar ali mesmo. Enter guarda, Esc desiste e Tab vai para o próximo. Com Shift, você escolhe várias linhas de uma vez.</p>`, acao: () => {} });
   document.addEventListener("keydown", e => {
-    if (e.defaultPrevented || e.altKey || e.metaKey || F || casca.state.folha || $("#tranca, #entrada") || e.target.matches("input, textarea, select")) return;
+    if (e.defaultPrevented || e.altKey || e.metaKey || F || casca.state.folha || $("#tranca, #entrada, #paleta, #menuD") || e.target.matches("input, textarea, select")) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (e.ctrlKey && k !== "k") return;
+    if (e.ctrlKey) return; // Ctrl + K, Z e Y ficam em rapido.js
     let f = null;
-    if (k === "k" && e.ctrlKey) f = A.perguntar;
-    else if (k === "/") f = A.perguntar;
+    if (k === "/") f = A.paleta;
+    else if (k === "t") f = A.verTabela;
     else if (k === "n") f = A.novo;
     else if (k === "r") f = A.novoReceb;
     else if (k === "e") f = A.olho;
     else if (k === "?") f = A.teclas;
-    else if (/^[1-9]$/.test(k)) f = () => { const t = TELAS_N[k - 1]; if (t === "tabela") A.verTabela(); else A.ir(t); };
+    else if (/^[1-9]$/.test(k)) f = () => { const t = TELAS_N[k - 1]; if (t === "agenda") A.agenda(); else A.ir(t); };
     else if ((k === "ArrowLeft" || k === "ArrowRight") && !e.target.closest(".graf, [role=group], [role=slider]")) { const b = $$("#app header ~ * button, #app button").find(x => (k === "ArrowLeft" ? /^(Mês|Ano) anterior$/ : /^Próximo (mês|ano)$/).test(x.getAttribute("aria-label") || "") && x.offsetParent); f = b && (() => b.click()); }
     if (f) { e.preventDefault(); f(); }
   });
   const guia = GUIA.find(x => x[0] === "Neste computador");
-  if (guia) guia[1].push(["lupa", "Tabela", "Todos os gastos e entradas em uma lista só. Clique em um valor, nome ou data para mudar ali mesmo. Escolha várias linhas para trocar a categoria, marcar por impulso ou excluir de uma vez.", "verTabela", ""],
+  if (guia) guia[1].push(["calendario", "Calendário grande", "O mês inteiro, com o que entra e o que sai em cada dia. Arraste para mudar a data, ou arraste um gasto de sempre para dentro de um dia.", "agenda", ""],
+    ["resumo", "Gráficos", "Clique em uma categoria, em um dia da semana ou em um nome, e os outros gráficos mudam junto. Embaixo, veja quanto sobra se gastar menos.", "ir", "graficos"],
+    ["limite", "Limites", "Um controle para cada categoria, com a sua média marcada. Arraste para mudar.", "ir", "limites"],
+    ["abrir", "Extrato por arquivo", "Baixe o extrato em OFX ou CSV no site do banco e solte aqui em cima da página. Você confere antes de anotar.", "trazer", ""],
+    ["lupa", "Tabela", "Todos os gastos e entradas em uma lista só. Clique em um valor, nome ou data para mudar ali mesmo. Escolha várias linhas para trocar a categoria, marcar por impulso ou excluir de uma vez.", "verTabela", ""],
     ["calendario", "O ano", "O que entrou, o que saiu em cada categoria e o que sobrou, mês a mês. Clique em um valor para ver o que tem dentro.", "ir", "ano"],
-    ["recibo", "Resumo em PDF", "No Resumo do mês, clique em Imprimir ou salvar em PDF.", "ir", "mes"], ["conversa", "Teclas de atalho", "N anota um gasto, a barra abre a pergunta e os números trocam de tela. A lista toda está no menu.", "teclas", ""]);
+    ["recibo", "Resumo em PDF", "No Resumo do mês, clique em Imprimir ou salvar em PDF.", "ir", "mes"], ["conversa", "Teclas de atalho", "N anota um gasto, a barra abre a busca e os números trocam de tela. A lista toda está no teclado pequeno, embaixo do menu.", "teclas", ""]);
   casca.forceUpdate();
 })();
