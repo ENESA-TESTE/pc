@@ -1,0 +1,52 @@
+/* Só o que muda no iPhone: o relógio em cima, a barra embaixo, o teclado, a senha e a tela de instalar. */
+html, body { -webkit-touch-callout: none; }
+.iphone body::before { content: ""; position: fixed; z-index: 3; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); background: var(--hp); }
+.iphone .casca { padding-bottom: calc(86px + env(safe-area-inset-bottom)) !important; }
+.iphone .casca > .desliza { height: calc(52px + env(safe-area-inset-top)) !important; padding-top: env(safe-area-inset-top) !important; z-index: 4 !important; }
+.iphone .casca > nav { padding-bottom: max(8px, calc(env(safe-area-inset-bottom) - 8px)) !important; }
+.iphone .fixo { top: calc(52px + env(safe-area-inset-top)); } .iphone .bloco { scroll-margin-top: calc(118px + env(safe-area-inset-top)); } .iphone #horas { scroll-margin-top: calc(60px + env(safe-area-inset-top)); }
+/* as folhas nunca passam por baixo do relógio, nem dos cantos redondos */
+.iphone .casca > .folha:not([aria-label="Sua semana"]) { max-height: calc(100vh - 12px - env(safe-area-inset-top)) !important; }
+.iphone .casca > .folha[aria-label="Tudo"], .iphone .casca > .folha[aria-label="Assistente"] { max-height: min(780px, calc(100vh - 12px - env(safe-area-inset-top))) !important; }
+.iphone .casca > .folha[aria-label="Pedir uma dica"] { padding-bottom: max(20px, env(safe-area-inset-bottom)) !important; }
+.iphone .casca > .folha[aria-label="Sua semana"] { padding-top: env(safe-area-inset-top); }
+.iphone #folha { max-height: calc(100% - max(12px, env(safe-area-inset-top))); }
+/* com o teclado aberto, a janela ocupa só o pedaço da tela que sobrou */
+.iphone #fundo { bottom: auto; top: var(--desce, 0px); height: var(--vista, 100%); }
+.iphone #fundo::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: -60vh; bottom: -100vh; background: inherit; }
+.iphone .fpe { padding-bottom: max(18px, calc(4px + env(safe-area-inset-bottom))); }
+.iphone.digitando .fpe { padding-bottom: 12px; }
+.iphone.digitando .casca > .folha[aria-label="Assistente"] { bottom: auto !important; top: calc(var(--desce, 0px) + 12px) !important; height: calc(var(--vista, 100vh) - 12px) !important; max-height: none !important; }
+.digitando .casca > nav { visibility: hidden; }
+.iphone.digitando .folha [aria-label="Perguntas prontas"] { flex-direction: row !important; }
+.iphone .folha[aria-label="Assistente"] form { padding-bottom: max(16px, calc(env(safe-area-inset-bottom) - 4px)) !important; } .iphone.digitando .folha[aria-label="Assistente"] form { padding-bottom: 12px !important; }
+.coberto body > :not(#tranca) { visibility: hidden !important; } .coberto body > :not(#tranca) * { visibility: hidden !important; }
+.coberto body { background: var(--hp, #101b38); }
+
+/* senha */
+#tranca { position: fixed; inset: 0; z-index: 20; background: var(--noite, #101b38); color: #fff; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; padding: calc(24px + env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom)); text-align: center; outline: 0; }
+#tranca > div:first-child { min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+#tranca h1 { font-size: 26px; margin: 0 0 6px; }
+#tranca p { color: var(--noite-txt, #b9c4e6); max-width: 300px; min-height: 48px; font-size: 16px; }
+.bolas { display: flex; gap: 20px; margin-top: 18px; } .bolas i { width: 15px; height: 15px; border-radius: 50%; border: 1.8px solid #fff; } .bolas i.on { background: #fff; }
+.nao .bolas { animation: nao .36s; }
+@keyframes nao { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+.teclas { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 24px; }
+.teclas button { height: 76px; border-radius: 50%; background: #ffffff1c; color: #fff; font: 600 28px/1 Archivo, system-ui, sans-serif; display: grid; place-items: center; } .teclas button:active { background: #ffffff4d; }
+.teclas .t { background: none; font: 500 16px/1 Archivo, system-ui, sans-serif; } .teclas svg { width: 28px; height: 28px; }
+#tranca .zera { color: #ffb3a0; font-weight: 600; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-height: 620px) { .teclas { grid-template-columns: repeat(3, 62px); gap: 8px 24px; } .teclas button { height: 62px; font-size: 24px; } #tranca > div:first-child { min-height: 150px; } }
+
+.instala svg, #tranca svg { display: block; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* como instalar */
+body.por { background: #101b38; color: #fff; min-height: 100dvh; display: flex; align-items: center; justify-content: center; }
+.instala { max-width: 420px; padding: calc(28px + env(safe-area-inset-top)) 24px calc(110px + env(safe-area-inset-bottom)); }
+.instala > img { border-radius: 19px; display: block; margin-bottom: 18px; }
+.instala h1 { font: 700 32px/1.1 Archivo, system-ui, sans-serif; letter-spacing: -.02em; margin: 0 0 8px; }
+.instala > p { color: #c3cdea; font-size: 17px; }
+.instala ol { list-style: none; margin: 26px 0 0; padding: 0; display: grid; gap: 4px; }
+.instala li { display: flex; gap: 14px; align-items: flex-start; padding: 13px 0; border-top: 1px solid #ffffff24; }
+.instala li > span { flex: none; width: 46px; height: 46px; border-radius: 13px; background: #ffffff1c; display: grid; place-items: center; } .instala li img { border-radius: 7px; display: block; }
+.instala b { display: block; font-size: 17px; font-weight: 600; } .instala small { color: #c3cdea; font-size: 15px; line-height: 1.4; display: block; }
+.instala .caixa { display: block; background: #fdeac2; color: #4b3205; border-radius: 14px; padding: 12px 14px; margin-top: 18px; min-height: 0; border: 0; width: auto; }

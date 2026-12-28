@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="pc">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.pluggy.ai https://api.bcb.gov.br https://aivmdlaymwxxuzszumxn.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#101b38">
+<title>Meu Dinheiro</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="stylesheet" href="fontes.css">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="casca.css">
+<link rel="stylesheet" href="pc.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="aviso" role="status" aria-live="polite"></div>
+<div id="fundo"><section id="folha" role="dialog" aria-modal="true" aria-labelledby="ftit" tabindex="-1"></section></div>
+<input type="file" id="arq" accept=".json,application/json,application/octet-stream,text/plain" hidden>
+<script src="conta-web.js"></script>
+<script src="entrada.js"></script>
+<script src="casca.js"></script>
+</body>
+</html>
