@@ -684,7 +684,10 @@ Object.assign(Casca.prototype, {
       contasL: l.map(c => {
         const n = diasEntre(h, c.data), prazo = c.gasto ? "paga" : n < 0 ? "venceu " + quando(c.data) : n < 2 ? "vence " + quando(c.data) : `vence em ${diaMes(c.data)}`;
         return { id: c.id, ref: `${c.id}@${c.mes}`, nome: c.nome, valor: R(pago(c)), sub: [c.vezes ? `${c.parcela} de ${c.vezes}` : "", prazo].filter(Boolean).join(", "), corSub: !c.gasto && n < 0 ? "var(--sai)" : "var(--fraco)", temPartes: !!c.vezes && c.vezes <= 36, partes: c.vezes ? Array.from({ length: c.vezes }, (_, i) => (i < c.parcela - 1 || (i === c.parcela - 1 && c.gasto) ? "var(--tom)" : i === c.parcela - 1 ? "var(--tom-45)" : "var(--linha)")) : [], on: !!c.gasto, feito: c.gasto ? 1 : 0, fala: "Paguei: " + c.nome, risco: c.gasto ? "var(--tom)" : "var(--borda)", fundo: c.gasto ? "var(--tom)" : "transparent" };
-      }), temTotalC: l.length > 1, totalCT: falta ? "Falta pagar" : "Tudo pago", totalCV: R(falta || soma(l, pago)), contaFrase: frase
+      }), temTotalC: l.length > 1, totalCT: falta ? "Falta pagar" : "Tudo pago", totalCV: R(falta || soma(l, pago)), contaFrase: frase, temPesoC: D.contas.length > 0, pesoC: this.mem("peso" + sel + tp, () => {
+        const ms = Array.from({ length: 12 }, (_, i) => somaMes(sel, i)), ano = soma(ms.flatMap(de), pago), liq = D.sal.bruto ? C.salario(D.sal, sel, C.mesNovo(), C.tabelaDe(D)).liquido : 0, mesV = soma(l, pago), p = liq ? Math.round(mesV / liq * 100) : 0;
+        return `<div class="pesoC"><p><span>Em 12 meses</span><b>${Rn(ano, 0)}</b></p><p><span>Por dia</span><b>${Rn(cent(ano / 365), 2)}</b></p>${liq ? `<p><span>Do salário</span><b>${p}%</b></p>` : ""}</div>`;
+      })
     };
   }
 });

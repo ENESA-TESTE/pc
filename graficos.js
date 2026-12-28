@@ -16,12 +16,22 @@
     const at = m === mesHoje() ? +hoje().slice(8) : C.ultimoDia(m), ant = somaMes(m, -1), n = Math.max(C.ultimoDia(m), C.ultimoDia(ant)), curva = (mm, ate) => { let s = 0; const por = {}; D.gastos.filter(g => g.data.startsWith(mm) && passa(g)).forEach(g => { por[+g.data.slice(8)] = (por[+g.data.slice(8)] || 0) + g.valor; }); return Array.from({ length: ate }, (_, i) => (s = cent(s + (por[i + 1] || 0)))); };
     return { a: curva(m, at), b: curva(ant, C.ultimoDia(ant)), n, m, ant };
   }
+  /** Onde o mês fecha neste ritmo: a média do dia a dia até hoje, mais as contas fixas que ainda vencem. Nos primeiros dias, é cedo para dizer. */
+  function ritmo(m) {
+    const d = +hoje().slice(8), n = C.ultimoDia(m);
+    if (m !== mesHoje() || d < 5 || d >= n || G.dia != null || G.nome) return null;
+    const l = D.gastos.filter(g => g.data.startsWith(m) && g.data <= hoje() && passa(g)), solto = total(l.filter(g => !g.conta));
+    if (!solto) return null;
+    const dia = cent(solto / d * n), contas = soma(C.contasDe(D, m).filter(c => !c.gasto && (!G.cat || c.cat === G.cat)), c => c.valor), lim = G.cat ? D.tetos[G.cat] : D.limite;
+    return { v: cent(total(l) - solto + dia + contas), dia: G.cat ? cent(total(l) - solto + dia + contas) : dia, contas, lim };
+  }
   /** O gasto do mês somando dia a dia, contra o mês de antes. */
   function linhaAc({ a, b, n, m, ant }) {
-    const W = 640, H = 200, max = Math.max(1, ...a, ...b) * 1.08, X = i => (n < 2 ? 0 : i / (n - 1) * W), Y = v => H - v / max * H, cam = l => l.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(""), fa = a[a.length - 1] || 0, fb = b[Math.min(b.length, a.length) - 1] || 0, dif = cent(fa - fb);
-    return `<div class="topoG"><h2>Somando dia a dia</h2><p class="legenda"><span><i class="q1"></i>${Maiusc(mesDe(m))}</span><span><i class="traco"></i>${Maiusc(mesDe(ant))}</span></p></div>
-      <div class="acG" data-max="${max}" data-n="${n}" data-a="${a.join()}" data-b="${b.join()}" data-m="${m}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Até agora ${R(fa)}, contra ${R(fb)} no mesmo dia do mês de antes"><path d="M0 ${H}H${W}M0 ${H / 2}H${W}" class="gradeG"/><path d="${cam(b)}" class="lb"/>${a.length ? `<path d="${cam(a)}L${X(a.length - 1)} ${H}L0 ${H}Z" class="aa"/><path d="${cam(a)}" class="la"/>` : ""}</svg><i class="miraG" hidden></i><div class="dizG" hidden></div></div><div class="eixoG" aria-hidden="true"><span>1</span><span>${Math.round(n / 2)}</span><span>${n}</span></div>
-      <p class="fraseG">${!b.length || !b[b.length - 1] ? `Até agora, ${R(fa)}.` : dif > 0 ? `<b>${R(dif)} a mais</b> que em ${mesDe(ant)}, no mesmo dia.` : dif < 0 ? `<b>${R(-dif)} a menos</b> que em ${mesDe(ant)}, no mesmo dia.` : `Igual a ${mesDe(ant)}, no mesmo dia.`}</p>`;
+    const rt = ritmo(m);
+    const W = 640, H = 200, max = Math.max(1, ...a, ...b, rt ? rt.v : 0) * 1.08, X = i => (n < 2 ? 0 : i / (n - 1) * W), Y = v => H - v / max * H, cam = l => l.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join(""), fa = a[a.length - 1] || 0, fb = b[Math.min(b.length, a.length) - 1] || 0, dif = cent(fa - fb);
+    return `<div class="topoG"><h2>Somando dia a dia</h2><p class="legenda"><span><i class="q1"></i>${Maiusc(mesDe(m))}</span><span><i class="traco"></i>${Maiusc(mesDe(ant))}</span>${rt ? '<span><i class="ponto"></i>No ritmo de hoje</span>' : ""}</p></div>
+      <div class="acG" data-max="${max}" data-n="${n}" data-a="${a.join()}" data-b="${b.join()}" data-m="${m}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Até agora ${R(fa)}, contra ${R(fb)} no mesmo dia do mês de antes"><path d="M0 ${H}H${W}M0 ${H / 2}H${W}" class="gradeG"/><path d="${cam(b)}" class="lb"/>${a.length ? `<path d="${cam(a)}L${X(a.length - 1)} ${H}L0 ${H}Z" class="aa"/><path d="${cam(a)}" class="la"/>` : ""}${rt ? `<path d="M${X(a.length - 1)} ${Y(fa)}L${W} ${Y(rt.v)}" class="lr"/>` : ""}</svg>${rt ? `<i class="fimR" style="top:${Y(rt.v) / H * 100}%"></i>` : ""}<i class="miraG" hidden></i><div class="dizG" hidden></div></div><div class="eixoG" aria-hidden="true"><span>1</span><span>${Math.round(n / 2)}</span><span>${n}</span></div>
+      <p class="fraseG">${!b.length || !b[b.length - 1] ? `Até agora, ${R(fa)}.` : dif > 0 ? `<b>${R(dif)} a mais</b> que em ${mesDe(ant)}, no mesmo dia.` : dif < 0 ? `<b>${R(-dif)} a menos</b> que em ${mesDe(ant)}, no mesmo dia.` : `Igual a ${mesDe(ant)}, no mesmo dia.`}${rt ? `</p><p class="fraseG">No ritmo de hoje, ${mesDe(m)} fecha perto de <b>${R(Math.round(rt.v))}</b>${rt.contas ? `, já com ${R(rt.contas)} de contas que faltam` : ""}.${rt.lim ? ` ${G.cat ? "É" : "Sem as contas fixas, são"} ${R(Math.round(rt.dia))}: ${rt.dia > rt.lim ? `<b class="menos-v">${R(Math.round(rt.dia - rt.lim))} acima</b>` : `<b class="mais-v">${R(Math.round(rt.lim - rt.dia))} abaixo</b>`} do limite.` : ""}` : ""}</p>`;
   }
   function porMes(l) {
     const ms = [...new Set(l.map(g => g.data.slice(0, 7)))].sort().slice(-12), v = ms.map(m => total(l.filter(g => g.data.startsWith(m)))), max = Math.max(1, ...v);
@@ -54,9 +64,9 @@
     gTabela() { if (!PC) return A.verGastosMes(G.per); Mesa.abreTabela({ tipo: "gastos", cat: G.cat, per: G.per.length === 7 ? G.per : G.per === "tudo" ? "tudo" : hoje().slice(0, 4), q: G.nome ? (D.gastos.find(g => semacento(g.nome) === G.nome) || { nome: "" }).nome : "" }); }
   });
   const olhaG = e => {
-    const g = e.target.closest && e.target.closest(".acG"), some = () => $$(".acG").forEach(x => { x.children[1].hidden = x.children[2].hidden = true; });
+    const g = e.target.closest && e.target.closest(".acG"), some = () => $$(".acG").forEach(x => { $$(".miraG,.dizG", x).forEach(y => { y.hidden = true; }); });
     if (!g) return some();
-    const q = g.getBoundingClientRect(), n = +g.dataset.n, i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - q.left) / q.width * (n - 1)))), a = g.dataset.a.split(",").map(Number), b = g.dataset.b.split(",").map(Number), x = i / (n - 1) * 100, [, mira, diz] = g.children, [t, na, nb] = g.dataset.d ? [diaMes(C.somaDias(hoje(), i * +g.dataset.p)), "Simulado", "Como hoje"] : [`Dia ${i + 1}`, Maiusc(mesDe(g.dataset.m)), Maiusc(mesDe(somaMes(g.dataset.m, -1)))];
+    const q = g.getBoundingClientRect(), n = +g.dataset.n, i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - q.left) / q.width * (n - 1)))), a = g.dataset.a.split(",").map(Number), b = g.dataset.b.split(",").map(Number), x = i / (n - 1) * 100, mira = $(".miraG", g), diz = $(".dizG", g), [t, na, nb] = g.dataset.d ? [diaMes(C.somaDias(hoje(), i * +g.dataset.p)), "Simulado", "Como hoje"] : [`Dia ${i + 1}`, Maiusc(mesDe(g.dataset.m)), Maiusc(mesDe(somaMes(g.dataset.m, -1)))];
     mira.hidden = diz.hidden = false;
     mira.style.left = x + "%";
     diz.innerHTML = `<b>${t}</b>${i < a.length ? `<span>${na}<em>${R(a[i])}</em></span>` : ""}${i < b.length ? `<span>${nb}<em>${R(b[i])}</em></span>` : ""}`;

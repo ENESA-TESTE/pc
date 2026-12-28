@@ -1842,6 +1842,7 @@ const GUIA = [
     ["conversa", "Pedir ao Claude", "O app escreve um resumo com os seus números, sem nomes, e abre o Claude com ele pronto. Você lê antes e decide se envia.", "claude"],
     ["voz", "Falar com o app", "Toque no microfone e diga: mercado 45 reais, guardei 300 no CDB, emprestei 50 pro João, trabalhei domingo a 100%. Ou faça uma pergunta: ele responde falando.", "falar"],
     ["etiqueta", "Posso comprar?", "Digite o preço, à vista ou em parcelas. O app diz se dá, quando dá, qual meta atrasa e quantos dias de trabalho custa.", "posso"],
+    ...(PC ? [] : [["repete", "Segurar o dedo", "No Extrato, segure o dedo em um gasto. Dá para trocar a categoria, anotar de novo, rachar, virar conta fixa ou excluir, sem abrir nada.", "verGastos"]]),
     ["resumo", "Anotar vários", "Esqueceu de anotar uns dias? Escreva um em cada linha: uber 22, mercado 85 ontem, farmácia 34 dia 12. O app mostra o que entendeu antes de anotar.", "varios"],
     ["pessoas", "Rachar a conta", "Pagou para todo mundo? Ao anotar, ligue Rachar com alguém e escreva os nomes. No gasto fica a sua parte, e a dos outros vai para Quem me deve, com a mensagem pronta.", "rachar"],
     ["repete", "Comprar parcelado", "Ao anotar, toque em Parcelado e escolha em quantas vezes. O app divide, avisa em cada vencimento e já conta com as parcelas nos próximos meses.", "novo"],
@@ -2146,11 +2147,14 @@ const NOVIDADES = [ // versão das novidades, ícone, nome e explicação
   [16, "sino", "Lembrar de anotar", "Em Ajustes, ligue um aviso no fim do dia para quando você não anotou nada."],
   [16, "coracao", "Desejos", "Anote o que quer comprar e veja em que dia cabe no seu dinheiro."],
   [16, "etiqueta", "Categorias suas", "Em Limites, crie até quatro, com o nome e o desenho que quiser."],
-  [16, "grade", "Menos botões", "O que estava repetido saiu dos quadradinhos. Os seus dados continuam todos aqui."]
+  [16, "grade", "Menos botões", "O que estava repetido saiu dos quadradinhos. Os seus dados continuam todos aqui."],
+  ...(PC ? [] : [[17, "repete", "Segure o dedo em um gasto", "No Extrato, ele abre as opções: trocar a categoria, anotar de novo, rachar ou excluir."]]),
+  [17, "sobe", "Como o mês vai fechar", "Nos Gráficos, a linha pontilhada mostra onde o mês termina se você seguir no ritmo de hoje."],
+  [17, "recibo", "Quanto pesam as contas fixas", "Em Contas fixas: por mês, em um ano e quanto do salário elas levam."]
 ].filter(n => (n[1] !== "nuvem" || (nat && nat.nuvem)) && (n[0] !== 14 || temConta())); // só onde o celular sabe fazer
 function fNovidades() {
   const viu = D.ui.viu;
-  D.ui.viu = 16;
+  D.ui.viu = 17;
   salvar();
   const acha1 = t => NOVIDADES.find(n => n[2] === t), l = viu >= 2 ? NOVIDADES.filter(n => n[0] > viu) : [acha1("Painel novo"), acha1("Pergunte ao app"), [0, "ponto", "Calendário de horas", "Em Horas, toque nos dias que fez a 100% ou 70%. O app soma as horas e diz em que data elas caem."], acha1("Posso comprar?"), acha1("Plano das metas"), acha1("Conferir o holerite"),
     [0, "olho", "Esconder os valores", "Toque no olho lá em cima quando tiver gente por perto."], [0, "cadeado", "Senha e modo escuro", "Ligue em Ajustes, que fica nos quadradinhos lá em cima."]];
@@ -2678,7 +2682,44 @@ document.addEventListener("click", e => {
     if (b.dataset.f === "excluir") { const f = F.excluir[1]; fecha(); f(); } else F.cliques[b.dataset.f](b.dataset.v);
   } else A[b.dataset.a](b.dataset.id);
 });
+/* ---------- segurar o dedo em um lançamento, no celular ---------- */
+/** O que dá para fazer com um gasto ou uma entrada, em um toque. No PC, é o botão direito. */
+function fMexer(tipo, id) {
+  const g = tipo === "g" && acha(D.gastos, id), r = tipo === "r" && acha(D.receb, id), x = g || r;
+  if (!x) return;
+  const iguais = g ? D.gastos.filter(y => C.simples(y.nome) === C.simples(g.nome)) : [], op = (f, i, t, s = "") => `<button type="button" class="opcao" data-f="${f}"><span class="ic">${ico(i)}</span><span><b>${t}</b>${s ? `<small>${s}</small>` : ""}</span></button>`;
+  const vai = f => () => { fecha(); f(); };
+  folha({
+    titulo: x.nome, ok: "", excluir: null,
+    corpo: `<p class="nota" style="font-size:15px">${R(g ? g.valor : r.real != null ? r.real : r.prev)}, ${diaMes(x.data)}${iguais.length > 1 ? `. ${iguais.length} vezes, ${R(soma(iguais, y => y.valor))} ao todo` : ""}</p>`
+      + (g && !g.conta ? `<div class="fichas trocaC" role="group" aria-label="Trocar a categoria">${CATEGORIAS.map(c => `<button type="button" class="ficha" data-f="cat" data-v="${c}" aria-pressed="${c === g.cat}">${c}</button>`).join("")}</div>` : "")
+      + `<div class="opcoes">${g ? op("denovo", "repete", "Anotar de novo hoje") + (g.conta ? "" : op("imp", "info", g.imp ? "Não foi por impulso" : "Foi por impulso") + op("rachar", "pessoas", "Rachar com alguém") + op("fixa", "recibo", "Virar conta fixa")) + (iguais.length > 1 ? op("ver", "lupa", `Ver os ${iguais.length}`) : "") : op("marcar", "check", r.real != null ? "Ainda não caiu" : "Já caiu")}${op("editar", "ajustes", "Editar")}${op("tirar", "lixo", "Excluir")}</div>`,
+    cliques: {
+      cat: c => { fecha(); if (c !== g.cat) muda(() => { acha(D.gastos, id).cat = c; }, `${g.nome} em ${c}`, iguais.some(y => y !== g && y.cat !== c && !y.conta) ? [["Mudar todos", () => muda(() => D.gastos.forEach(y => { if (!y.conta && C.simples(y.nome) === C.simples(g.nome)) y.cat = c; }), `Todos os de ${g.nome} em ${c}`)]] : []); },
+      denovo: vai(() => anotar({ nome: g.nome, valor: g.valor, data: hoje(), cat: g.cat }, `${g.nome}, ${R(g.valor)}, hoje`)),
+      imp: vai(() => muda(() => { const y = acha(D.gastos, id); if (y.imp) delete y.imp; else y.imp = true; }, g.imp ? `${g.nome} sem a marca` : `${g.nome} por impulso`)),
+      rachar: () => fRachar(id), fixa: () => fConta(null, { nome: g.nome, valor: g.valor, dia: +g.data.slice(8), cat: g.cat }), marcar: vai(() => A.marcar(id)), editar: () => (g ? fGasto(g) : fReceb(r)),
+      ver: vai(() => { A.verGastos(); casca.setState({ busca: g.nome }); }),
+      tirar: vai(() => muda(() => { const l = g ? D.gastos : D.receb; l.splice(l.indexOf(acha(l, id)), 1); }, g ? "Gasto excluído" : "Recebimento excluído"))
+    }
+  });
+}
+let segura = 0, seguraDe = null, comeu = 0;
+const abreMexer = b => { soltaDedo(); comeu = Date.now(); vibra(18); fMexer(b.dataset.a === "editGasto" ? "g" : "r", b.dataset.id); };
+const soltaDedo = () => { clearTimeout(segura); seguraDe = null; };
+document.addEventListener("pointerdown", e => {
+  soltaDedo();
+  const b = !PC && !F && e.isPrimary && e.target.closest && e.target.closest('#app [data-a="editGasto"], #app [data-a="editReceb"]');
+  if (!b) return;
+  seguraDe = [e.clientX, e.clientY];
+  segura = setTimeout(() => abreMexer(b), 480);
+}, { passive: true });
+document.addEventListener("pointermove", e => { if (seguraDe && Math.hypot(e.clientX - seguraDe[0], e.clientY - seguraDe[1]) > 9) soltaDedo(); }, { passive: true });
+["pointerup", "pointercancel", "scroll"].forEach(t => document.addEventListener(t, () => { soltaDedo(); if (comeu && t === "pointerup") comeu = Date.now(); }, { passive: true, capture: true }));
+document.addEventListener("click", e => { if (comeu && Date.now() - comeu < 350) { e.preventDefault(); e.stopImmediatePropagation(); } comeu = 0; }, true); // soltar o dedo não vale como toque
 document.addEventListener("contextmenu", e => {
+  const m = !PC && e.target.closest('#app [data-a="editGasto"], #app [data-a="editReceb"]'); // alguns celulares avisam antes do nosso tempo
+  if (m) { e.preventDefault(); if (!F && seguraDe) abreMexer(m); return; }
   const b = e.target.closest(".cal button, .cal2 button"), d = b && (b.dataset.dia || b.dataset.id);
   if (d) { e.preventDefault(); toque(); fDia(d); }
 });
@@ -2812,7 +2853,7 @@ desenha(true);
 agendar();
 contaComeca(perdeu || zerado);
 if (perdeu) avisa("Não consegui ler os dados antigos. Guardei uma cópia deles no celular.");
-if (D.ui.viu < 16) { if (PC && D.ui.viu < 3) { D.ui.viu = 16; guardaAqui(); } else fNovidades(); }
+if (D.ui.viu < 17) { if (PC && D.ui.viu < 3) { D.ui.viu = 17; guardaAqui(); } else fNovidades(); }
 autoLancar();
 atender();
 continuaInstalando();
