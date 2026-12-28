@@ -192,7 +192,7 @@ const Entrada = (() => {
     if (!noCelular) await umaAba();
     await ContaWeb.comeca(ap);
     if (await peloLink()) await new Promise(() => {});
-    if (!ContaWeb.situacao().dentro) { await entrar(); await escolheTrava(); } else if (!ap.travado()) { if (!ap.local.ler("nuncaTrava")) { ap.local.por("nuncaTrava", "1"); await escolheTrava(); } } else await (comWindows() ? destranca() : ap.comNumeros());
+    if (!ContaWeb.situacao().dentro) { await entrar(); await escolheTrava(); } else if (!ap.travado()) { if (!ap.local.ler("nuncaTrava")) { ap.local.por("nuncaTrava", "1"); await escolheTrava(); } } else if (!ap.trocouAgora) await (comWindows() ? destranca() : ap.comNumeros());
   }
   /** Os atalhos da esquerda, para as telas que no celular ficam nos quadradinhos. */
   function atalhos() {

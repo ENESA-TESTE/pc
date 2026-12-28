@@ -2,6 +2,7 @@
 .pc { --menu: 224px; }
 .pc body { background: var(--campo); }
 .pc body::before { display: none; }
+.pc:has(.trancado), .pc .trancado { overflow: hidden; } /* sem barra de rolagem atrás da senha */
 .pc button, .pc summary, .pc label { cursor: pointer; }
 .pc .casca { padding-bottom: 86px !important; } .pc .casca > .desliza { height: 52px !important; padding-top: 0 !important; }
 .pc #atalhos { display: none; }

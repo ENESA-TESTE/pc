@@ -241,6 +241,8 @@
     // mudou o tema do iPhone com o app aberto
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (window.aplicarTema) aplicarTema(); });
   }
+  /** A página acabou de recarregar sozinha, já aberta, para trocar de versão? Então não pede a senha outra vez. Vale uma vez, por 15 segundos. */
+  const trocouAgora = (() => { try { const x = +sessionStorage.getItem("mdtroca"); sessionStorage.removeItem("mdtroca"); return Date.now() - x < 15000; } catch (e) { return false; } })();
   let registro = null;
   function atualizaSozinho() {
     if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
@@ -249,7 +251,8 @@
       if (!tinha) { tinha = true; return; } // a primeira instalação não é versão nova
       if (foi) return;
       foi = true;
-      const troca = () => { if (el("#fundo.on") || el("#tranca, #entrada") || (typeof casca !== "undefined" && casca.state.folha)) return setTimeout(troca, 4000); guardaReserva(); setTimeout(() => location.reload(), 150); };
+      const parada = () => { const x = el("#tranca, #entrada"); return x && x.id === "tranca" && !x.querySelector(".bolas .on") && el("h1", x).textContent === "Meu Dinheiro"; }; // só pedindo a senha, sem nada digitado
+      const troca = () => { if (parada()) return location.reload(); if (el("#fundo.on") || el("#tranca, #entrada") || (typeof casca !== "undefined" && casca.state.folha)) return setTimeout(troca, 4000); guardaReserva(); try { sessionStorage.setItem("mdtroca", String(Date.now())); } catch (e) { /* pede a senha de novo */ } setTimeout(() => location.reload(), 150); };
       troca();
     });
     navigator.serviceWorker.register("sw.js").then(r => { registro = r; }, () => {});
@@ -261,8 +264,8 @@
     document.documentElement.classList.add("iphone");
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     await acharDados();
-    if (PC) await Entrada.comeca({ pedir, local, reserva, fecha, abre, travado, semTrava, criaNumeros, comNumeros, zeraDados: async () => { dados = null; local.por("dados", null); ContaWeb.guardarBase(""); await reserva.por("dados", null); }, zera: async () => { clearTimeout(naFila); dados = null; ["dados", "trava", "banco", "email", "nuncaTrava"].forEach(k => local.por(k, null)); await Promise.all(["dados", "chaves", "sessao", "base", "antigo"].map(k => reserva.por(k, null))); } });
-    else if (travado()) await destranca();
+    if (PC) await Entrada.comeca({ trocouAgora, pedir, local, reserva, fecha, abre, travado, semTrava, criaNumeros, comNumeros, zeraDados: async () => { dados = null; local.por("dados", null); ContaWeb.guardarBase(""); await reserva.por("dados", null); }, zera: async () => { clearTimeout(naFila); dados = null; ["dados", "trava", "banco", "email", "nuncaTrava"].forEach(k => local.por(k, null)); await Promise.all(["dados", "chaves", "sessao", "base", "antigo"].map(k => reserva.por(k, null))); } });
+    else if (travado() && !trocouAgora) await destranca();
     vigia();
     acompanhaTeclado();
     for (const f of ["contas", "motor", "arte", "modelo", "telas", "conta", "app"]) await carrega(f + ".js");
